@@ -31,6 +31,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 
+data class CardList(val count: Int, val updatedAt: Long)
+
 data class Scan(
     val photos: List<Uri>,
     val rotation: Int = 0,
@@ -52,6 +54,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var decks by mutableStateOf(store.load()); private set
     var index by mutableStateOf<NameIndex?>(null); private set
     var indexError by mutableStateOf<String?>(null); private set
+    var cardList by mutableStateOf<CardList?>(null); private set
+    var updatingCards by mutableStateOf(false); private set
+    var cardUpdateResult by mutableStateOf<String?>(null); private set
     var scan by mutableStateOf<Scan?>(null); private set
     var apiKey by mutableStateOf(settings.getString("apiKey", "") ?: ""); private set
     var aiModel by mutableStateOf(settings.getString("aiModel", null) ?: AiScanner.DEFAULT_MODEL); private set
@@ -64,7 +69,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 requireIndex()
                 if (cardNames.isStale) {
                     // Pick up newly released cards; the saved list still works if this fails.
-                    runCatching { cardNames.download(); index = cardNames.load() }
+                    runCatching { loading.withLock { refreshCards() } }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -77,11 +82,53 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private suspend fun requireIndex(): NameIndex = loading.withLock {
         index ?: try {
             indexError = null
-            cardNames.load().also { index = it }
+            cardNames.load().also { showCards(it) }
         } catch (e: IOException) {
             indexError = "Couldn't download the card list. Connect to the internet and try again."
             throw IOException(indexError, e)
         }
+    }
+
+    /** The "Update card list" button in Settings. */
+    fun updateCards() {
+        if (updatingCards) return
+        updatingCards = true
+        cardUpdateResult = null
+        viewModelScope.launch {
+            try {
+                loading.withLock {
+                    val before = cardList?.count
+                    refreshCards()
+                    val added = cardNames.count - (before ?: cardNames.count)
+                    cardUpdateResult = when {
+                        before == null -> "Card list downloaded."
+                        added > 1 -> "Updated. $added new cards added."
+                        added == 1 -> "Updated. 1 new card added."
+                        else -> "Updated. No new cards since last time."
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("AppModel", "Card update", e)
+                cardUpdateResult = if (index == null) "Couldn't download the card list. Check your internet and try again."
+                else "Couldn't update. Your saved card list still works. Check your internet and try again."
+            } finally {
+                updatingCards = false
+            }
+        }
+    }
+
+    /** Call only while holding [loading], so two downloads can't overlap. */
+    private suspend fun refreshCards() {
+        cardNames.download()
+        showCards(cardNames.load())
+    }
+
+    private fun showCards(loaded: NameIndex) {
+        index = loaded
+        indexError = null
+        cardList = CardList(cardNames.count, cardNames.updatedAt)
     }
 
     // Decks

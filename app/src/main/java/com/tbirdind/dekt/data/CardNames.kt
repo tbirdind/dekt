@@ -17,11 +17,22 @@ class CardNames(context: Context) {
 
     suspend fun load(): NameIndex {
         if (!file.exists()) download()
-        return withContext(Dispatchers.Default) { NameIndex(file.readLines()) }
+        return withContext(Dispatchers.Default) {
+            val names = file.readLines()
+            count = names.size
+            NameIndex(names)
+        }
     }
 
+    /** How many cards are in the list that was last loaded. */
+    var count = 0
+        private set
+
+    /** When the saved list was downloaded, or 0 if there isn't one. */
+    val updatedAt: Long get() = file.lastModified()
+
     val isStale: Boolean
-        get() = System.currentTimeMillis() - file.lastModified() > TimeUnit.DAYS.toMillis(7)
+        get() = System.currentTimeMillis() - updatedAt > TimeUnit.DAYS.toMillis(7)
 
     suspend fun download() = withContext(Dispatchers.IO) {
         val connection = URL("https://api.scryfall.com/catalog/card-names").openConnection() as HttpURLConnection
