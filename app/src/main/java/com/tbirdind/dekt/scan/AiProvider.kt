@@ -2,6 +2,7 @@ package com.tbirdind.dekt.scan
 
 import com.tbirdind.dekt.core.NameIndex
 import com.tbirdind.dekt.core.ScannedCard
+import com.tbirdind.dekt.core.Section
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -110,7 +111,8 @@ enum class AiProvider(
                 val name = o.optString("name").trim()
                 if (name.isEmpty()) return@mapNotNull null
                 val match = index.match(name)
-                ScannedCard(match?.name ?: name, o.optInt("quantity", 1).coerceAtLeast(1), (match?.score ?: 0.0) < 0.93)
+                ScannedCard(match?.name ?: name, o.optInt("quantity", 1).coerceAtLeast(1), (match?.score ?: 0.0) < 0.93,
+                    if (o.optBoolean("sideboard")) Section.SIDEBOARD else Section.MAIN)
             }
         }
     }

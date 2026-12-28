@@ -8,7 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +45,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.NameIndex
+import com.tbirdind.dekt.core.Section
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -86,8 +91,19 @@ fun Stepper(quantity: Int, cardName: String, onChange: (Int) -> Unit) {
     }
 }
 
+/** Picks which part of the deck cards go to. */
 @Composable
-fun CardPicker(title: String, index: NameIndex?, start: String = "", onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun SectionChips(format: DeckFormat, selected: Section?, onSelect: (Section) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        sectionsFor(format).forEach { s -> FilterChip(selected = selected == s, onClick = { onSelect(s) }, label = { Text(s.label) }) }
+    }
+}
+
+fun sectionsFor(format: DeckFormat) =
+    if (format == DeckFormat.COMMANDER) listOf(Section.MAIN, Section.SIDEBOARD, Section.COMMANDER) else listOf(Section.MAIN, Section.SIDEBOARD)
+
+@Composable
+fun CardPicker(title: String, index: NameIndex?, start: String = "", extra: @Composable () -> Unit = {}, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var typed by remember { mutableStateOf(start) }
     var matches by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(typed, index) {
@@ -99,6 +115,7 @@ fun CardPicker(title: String, index: NameIndex?, start: String = "", onDismiss: 
         title = { Text(title) },
         text = {
             Column {
+                extra()
                 OutlinedTextField(typed, { typed = it }, label = { Text("Card name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (index == null) Text("The card list hasn't downloaded yet.", Modifier.padding(top = 12.dp))
                 LazyColumn(Modifier.heightIn(max = 280.dp)) {

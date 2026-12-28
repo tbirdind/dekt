@@ -19,9 +19,13 @@ object AiScanner {
             "Leave out cards you can't identify instead of guessing. " +
             "Reply with only a JSON array like [{\"name\":\"Lightning Bolt\",\"quantity\":2}], or [] if there are none."
 
-    suspend fun read(photo: Bitmap, ai: AiSettings, index: NameIndex): List<ScannedCard> = withContext(Dispatchers.IO) {
+    private const val SIDEBOARD_PROMPT =
+        " If a small group of up to 15 cards sits clearly apart from a much larger group, it is the sideboard: " +
+            "list those cards as separate entries with \"sideboard\":true. If there is no clear gap, leave that out."
+
+    suspend fun read(photo: Bitmap, ai: AiSettings, index: NameIndex, findSideboard: Boolean): List<ScannedCard> = withContext(Dispatchers.IO) {
         val jpeg = ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 88, it) }.toByteArray()
-        val body = ai.provider.request(ai.modelOrDefault, PROMPT, Base64.encodeToString(jpeg, Base64.NO_WRAP))
+        val body = ai.provider.request(ai.modelOrDefault, if (findSideboard) PROMPT + SIDEBOARD_PROMPT else PROMPT, Base64.encodeToString(jpeg, Base64.NO_WRAP))
         val reply = call(ai, ai.provider.scanUrl, body.toString())
         AiProvider.cards(ai.provider.replyText(reply), index)
     }

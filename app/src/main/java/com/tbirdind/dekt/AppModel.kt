@@ -13,6 +13,7 @@ import com.tbirdind.dekt.core.CardDetector
 import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.NameIndex
+import com.tbirdind.dekt.core.PileSplitter
 import com.tbirdind.dekt.core.PlayerInfo
 import com.tbirdind.dekt.core.ScannedCard
 import com.tbirdind.dekt.core.Section
@@ -37,10 +38,13 @@ data class CardList(val count: Int, val updatedAt: Long)
 
 data class Scan(
     val photos: List<Uri>,
+    /** Whether a small group set apart from the rest should go to the sideboard. */
+    val findSideboard: Boolean,
     val rotation: Int = 0,
     val busy: String? = null,
     val cards: List<ScannedCard> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
+    val sideboardFound: Boolean = false
 )
 
 class AppModel(app: Application) : AndroidViewModel(app) {
@@ -160,6 +164,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun update(deck: Deck) = saveAll(decks.map { if (it.id == deck.id) deck else it })
+    fun addCard(deckId: String, name: String, section: Section) { deck(deckId)?.let { update(it.add(name, 1, section)) } }
+
+    fun setQuantity(deckId: String, name: String, section: Section, quantity: Int) {
+        val deck = deck(deckId) ?: return
+        val card = deck.cards.firstOrNull { it.name == name && it.section == section }
+        if (card != null) update(deck.setQuantity(card, quantity)) else if (quantity > 0) update(deck.add(name, quantity, section))
+    }
+
     fun delete(id: String) = saveAll(decks.filter { it.id != id })
 
     private fun saveAll(next: List<Deck>) {
@@ -170,14 +182,17 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Scanning
 
-    fun startScan(photos: List<Uri>, rotation: Int = 0) {
+    fun startScan(photos: List<Uri>, findSideboard: Boolean, rotation: Int = 0) {
         if (photos.isEmpty()) return
         scanJob?.cancel()
-        scan = Scan(photos, rotation, busy = "Getting the card list…")
+        scan = Scan(photos, findSideboard, rotation, busy = "Getting the card list…")
         scanJob = viewModelScope.launch {
             readAll { index, uri ->
-                val lines = scanner.read(Photos.load(context, uri, 4096, rotation))
-                withContext(Dispatchers.Default) { CardDetector.tally(CardDetector(index).detect(lines)) }
+                val lines = scanner.read(Photos.load(context, uri, 5600, rotation))
+                withContext(Dispatchers.Default) {
+                    val reading = CardDetector(index).read(lines)
+                    CardDetector.tally(reading.cards, if (findSideboard) PileSplitter.sideboard(reading) else emptySet())
+                }
             }
         }
     }
@@ -187,7 +202,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         scanJob?.cancel()
         scan = current.copy(busy = "Asking ${ai.provider.label}…", error = null)
         scanJob = viewModelScope.launch {
-            readAll { index, uri -> AiScanner.read(Photos.load(context, uri, 2000, current.rotation), ai, index) }
+            readAll { index, uri -> AiScanner.read(Photos.load(context, uri, 2000, current.rotation), ai, index, current.findSideboard) }
         }
     }
 
@@ -200,8 +215,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 scan = scan?.copy(busy = if (start.photos.size == 1) "Reading cards…" else "Reading photo ${i + 1} of ${start.photos.size}…")
                 found += readPhoto(index, uri)
             }
-            val merged = found.groupBy { it.name }.map { (name, c) -> ScannedCard(name, c.sumOf { it.quantity }, c.any { it.needsCheck }) }
-            scan = scan?.copy(busy = null, cards = merged, error = null)
+            val merged = merge(found)
+            scan = scan?.copy(busy = null, cards = merged, error = null, sideboardFound = merged.map { it.section }.distinct().size > 1)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -212,16 +227,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun rotateScan() { scan?.let { startScan(it.photos, (it.rotation + 90) % 360) } }
+    fun rotateScan() { scan?.let { startScan(it.photos, it.findSideboard, (it.rotation + 90) % 360) } }
 
     fun editScanned(position: Int, card: ScannedCard?) {
         val s = scan ?: return
         scan = s.copy(cards = s.cards.toMutableList().also { if (card == null || card.quantity < 1) it.removeAt(position) else it[position] = card })
     }
 
-    fun acceptScan(deckId: String, section: Section) {
+    fun moveScanned(position: Int, to: Section) {
         val s = scan ?: return
-        deck(deckId)?.let { d -> update(s.cards.fold(d) { acc, c -> acc.add(c.name, c.quantity, section) }) }
+        scan = s.copy(cards = merge(s.cards.mapIndexed { i, c -> if (i == position) c.copy(section = to) else c }))
+    }
+
+    fun moveAllScanned(to: Section) { scan = scan?.let { s -> s.copy(sideboardFound = false, cards = merge(s.cards.map { it.copy(section = to) })) } }
+
+    private fun merge(cards: List<ScannedCard>) = cards.groupBy { it.name to it.section }
+        .map { (key, c) -> ScannedCard(key.first, c.sumOf { it.quantity }, c.any { it.needsCheck }, key.second) }
+
+    fun acceptScan(deckId: String) {
+        val s = scan ?: return
+        deck(deckId)?.let { d -> update(s.cards.fold(d) { acc, c -> acc.add(c.name, c.quantity, c.section) }) }
         closeScan()
     }
 

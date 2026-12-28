@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,17 +46,30 @@ import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.Section
 
 @Composable
-fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Unit) {
+fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Unit, openLive: () -> Unit) {
     val context = LocalContext.current
     var adding by remember { mutableStateOf(false) }
+    var addTo by rememberSaveable { mutableStateOf(Section.MAIN) }
+    val findSideboard = deck.format == DeckFormat.SIXTY
     var renaming by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var fixing by remember { mutableStateOf<DeckCard?>(null) }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        if (taken) model.startScan(listOf(sharedFile(context, "camera.jpg").second))
+        if (taken) model.startScan(listOf(sharedFile(context, "camera.jpg").second), findSideboard)
     }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { model.startScan(it) }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { model.startScan(it, findSideboard) }
+
+    fun takePhoto() {
+        try {
+            camera.launch(sharedFile(context, "camera.jpg").second)
+        } catch (e: android.content.ActivityNotFoundException) {
+            toast(context, "No camera app was found on this phone.")
+        }
+    }
+    val askForCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) takePhoto() else toast(context, "Allow the camera in Android's app settings to take photos.")
+    }
 
     Screen(
         title = deck.name,
@@ -74,20 +88,17 @@ fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Un
         LazyColumn(Modifier.fillMaxSize().padding(inner), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        try {
-                            camera.launch(sharedFile(context, "camera.jpg").second)
-                        } catch (e: android.content.ActivityNotFoundException) {
-                            toast(context, "No camera app was found on this phone.")
-                        }
-                    }) { Text("Take photo") }
+                    Button(onClick = openLive) { Text("Live scan") }
+                    Button(onClick = { if (hasCamera(context)) takePhoto() else askForCamera.launch(android.Manifest.permission.CAMERA) }) { Text("Take photo") }
                     Button(onClick = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Choose photos") }
                     OutlinedButton(onClick = { adding = true }) { Text("Type a name") }
                 }
             }
             if (deck.cards.isEmpty()) item {
                 Text(
-                    "Lay cards flat in good light with every name showing. Overlapping rows and binder pages work too.",
+                    "Lay cards flat in good light with every name showing. Overlapping rows and binder pages work too.\n\n" +
+                        "For a 60-card deck, leave a clear gap between the main deck and the sideboard and Dekt will sort them.\n\n" +
+                        "Live scan adds cards one at a time as you show them to the camera.",
                     Modifier.padding(vertical = 24.dp), style = MaterialTheme.typography.bodyLarge
                 )
             } else {
@@ -110,9 +121,13 @@ fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Un
         }
     }
 
-    if (adding) CardPicker("Add a card", model.index, onDismiss = { adding = false }) { name ->
+    if (adding) CardPicker(
+        "Add a card", model.index,
+        extra = { SectionChips(deck.format, addTo) { addTo = it } },
+        onDismiss = { adding = false }
+    ) { name ->
         adding = false
-        model.update(deck.add(name, 1, Section.MAIN))
+        model.addCard(deck.id, name, addTo)
     }
     fixing?.let { card ->
         CardPicker("Change card", model.index, card.name, onDismiss = { fixing = null }) { name -> fixing = null; model.update(deck.rename(card, name)) }

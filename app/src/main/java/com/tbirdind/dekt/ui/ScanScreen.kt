@@ -3,6 +3,7 @@ package com.tbirdind.dekt.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,12 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.tbirdind.dekt.AppModel
 import com.tbirdind.dekt.Scan
 import com.tbirdind.dekt.core.Deck
-import com.tbirdind.dekt.core.DeckFormat
+import com.tbirdind.dekt.core.ScannedCard
 import com.tbirdind.dekt.core.Section
 import com.tbirdind.dekt.scan.AiSettings
 import com.tbirdind.dekt.scan.Photos
@@ -49,7 +54,6 @@ import com.tbirdind.dekt.scan.Photos
 @Composable
 fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
     val context = LocalContext.current
-    var section by remember { mutableStateOf(Section.MAIN) }
     var fixing by remember { mutableStateOf<Int?>(null) }
     var warning by remember { mutableStateOf(false) }
     val total = scan.cards.sumOf { it.quantity }
@@ -59,12 +63,7 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
         back = back,
         bottom = {
             if (scan.busy == null && total > 0) Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Section.entries.filter { it != Section.COMMANDER || deck.format == DeckFormat.COMMANDER }.forEach { s ->
-                        FilterChip(selected = section == s, onClick = { section = s }, label = { Text(s.label) })
-                    }
-                }
-                Button(onClick = { model.acceptScan(deck.id, section) }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { model.acceptScan(deck.id) }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (total == 1) "Add 1 card" else "Add $total cards")
                 }
             }
@@ -97,13 +96,26 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
                         if (model.ai.ready) OutlinedButton(onClick = { if (model.warnBeforeAi) warning = true else model.scanWithAi() }) { Text("Read with ${model.ai.provider.label}") }
                     }
                 }
-                itemsIndexed(scan.cards) { i, card ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).clickable(onClickLabel = "Change card") { fixing = i }.padding(vertical = 10.dp)) {
-                            Text(card.name, style = MaterialTheme.typography.bodyLarge)
-                            if (card.needsCheck) Text("Not sure. Tap to change.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Stepper(card.quantity, card.name) { model.editScanned(i, card.copy(quantity = it)) }
+                if (scan.cards.isNotEmpty()) item {
+                    if (scan.sideboardFound) {
+                        Text("Dekt saw a smaller group set apart and put it in the sideboard. Tap ⋮ to move a card.", Modifier.padding(vertical = 4.dp))
+                    }
+                    Text("Put all cards in", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                    SectionChips(deck.format, scan.cards.map { it.section }.distinct().singleOrNull()) { model.moveAllScanned(it) }
+                }
+                sectionsFor(deck.format).forEach { section ->
+                    val cards = scan.cards.withIndex().filter { it.value.section == section }
+                    if (cards.isNotEmpty()) item {
+                        Text(
+                            "${section.label} (${cards.sumOf { it.value.quantity }})", Modifier.padding(top = 16.dp, bottom = 4.dp),
+                            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    items(cards) { (i, card) ->
+                        ScannedRow(
+                            card, sectionsFor(deck.format), onFix = { fixing = i }, onMove = { model.moveScanned(i, it) },
+                            onQuantity = { model.editScanned(i, card.copy(quantity = it)) }
+                        )
                     }
                 }
             }
@@ -120,6 +132,28 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
         if (card != null) CardPicker("Change card", model.index, card.name, onDismiss = { fixing = null }) { name ->
             fixing = null
             model.editScanned(i, card.copy(name = name, needsCheck = false))
+        }
+    }
+}
+
+@Composable
+private fun ScannedRow(card: ScannedCard, sections: List<Section>, onFix: () -> Unit, onMove: (Section) -> Unit, onQuantity: (Int) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable(onClickLabel = "Change card", onClick = onFix).padding(vertical = 10.dp)) {
+            Text(card.name, style = MaterialTheme.typography.bodyLarge)
+            if (card.needsCheck) Text(
+                "Not sure. Check the name and how many.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall
+            )
+        }
+        Stepper(card.quantity, card.name, onQuantity)
+        Box {
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Move ${card.name}") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                sections.filter { it != card.section }.forEach { s ->
+                    DropdownMenuItem(text = { Text("Move to ${s.label.lowercase()}") }, onClick = { menu = false; onMove(s) })
+                }
+            }
         }
     }
 }

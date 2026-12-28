@@ -2,6 +2,7 @@ package com.tbirdind.dekt.scan
 
 import com.tbirdind.dekt.core.NameIndex
 import com.tbirdind.dekt.core.ScannedCard
+import com.tbirdind.dekt.core.Section
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -45,6 +46,10 @@ class AiProviderTest {
         assertEquals(
             listOf(ScannedCard("Lightning Bolt", 3, false), ScannedCard("Fire // Ice", 1, false), ScannedCard("Zzyzx Qwerty", 1, true)),
             AiProvider.cards(text, index)
+        )
+        assertEquals(
+            listOf(ScannedCard("Sol Ring", 2, false, Section.SIDEBOARD)),
+            AiProvider.cards("""[{"name":"Sol Ring","quantity":2,"sideboard":true}]""", index)
         )
         assertTrue(AiProvider.cards("[]", index).isEmpty())
         assertThrows(IOException::class.java) { AiProvider.cards("I can't see any cards.", index) }

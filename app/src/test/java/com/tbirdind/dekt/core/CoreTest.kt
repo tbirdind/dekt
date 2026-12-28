@@ -11,7 +11,7 @@ class CoreTest {
         listOf(
             "Lightning Bolt", "Lightning Strike", "Counterspell", "Island", "Forest", "Mountain", "Opt", "Vigilance",
             "Fire // Ice", "Jötun Grunt", "Æther Vial", "Krenko, Mob Boss", "Llanowar Elves", "Land Tax", "Creature Bond",
-            "Serra Angel", "Sol Ring", "Snapcaster Mage", "Island Sanctuary", "Brainstorm", "Circle of Protection: Red"
+            "Serra Angel", "Sol Ring", "Snapcaster Mage", "Island Sanctuary", "Hallowed Fountain", "Path to Exile", "Brainstorm", "Circle of Protection: Red"
         )
     )
     private val detector = CardDetector(index)
@@ -50,13 +50,75 @@ class CoreTest {
     }
 
     @Test fun sameTitleSeenInTwoTilesCountsOnce() =
-        assertEquals(listOf("Island Sanctuary"), names(line("Island Sanctuary", 0, 100), line("Island", 2, 103)))
+        assertEquals(listOf("Island Sanctuary"), names(line("Island Sanctuary", 0, 100), line("Island", 2, 103).copy(pass = 1)))
 
     @Test fun sideBySideCardsReadAsOneLine() =
         assertEquals(setOf("Lightning Bolt", "Counterspell"), names(line("Lightning Bolt Counterspell", 0, 0)).toSet())
 
     @Test fun nextBinderRowIsNotMistakenForRulesText() =
         assertEquals(listOf("Sol Ring", "Brainstorm"), names(line("Sol Ring", 0, 0), line("Artifact", 0, 450), line("Brainstorm", 0, 830)))
+
+    @Test fun tightTiltedStackKeepsEveryCopy() {
+        // Tilted lines have boxes far taller than their letters, so neighboring boxes overlap.
+        fun copy(i: Int, pass: Int) = TextLine("Path to Exile", 0, i * 34 + pass * 3, 300, i * 34 + 60 + pass * 3, height = 25, pass = pass)
+        val found = detector.detect((0..3).map { copy(it, 0) } + (0..3).map { copy(it, 1) } + (1..2).map { copy(it, 2) })
+        assertEquals(listOf(ScannedCard("Path to Exile", 4, false)), CardDetector.tally(found))
+    }
+
+    @Test fun wholeRowReadAsOneLine() {
+        assertEquals(
+            listOf("Path to Exile", "Hallowed Fountain", "Hallowed Fountain", "Path to Exile"),
+            names(line("Path to Exile W Hallowed Fountain Hallowed Fountain Path to Exile @", 0, 0))
+        )
+        assertTrue(names(line("Path to Exile targets the creature", 0, 0)).isEmpty())
+    }
+
+    @Test fun rowReadTogetherAndApartIsCountedOnce() {
+        val whole = line("Path to Exile Hallowed Fountain", 0, 0)
+        val apart = listOf(TextLine("Path to Exile", 0, 1, 190, 31, pass = 1), TextLine("Hallowed Fountain", 212, 1, 465, 31, pass = 1))
+        assertEquals(2, detector.detect(listOf(whole) + apart).size)
+        assertEquals(2, detector.detect(listOf(whole, apart[0])).size)
+    }
+
+    @Test fun wideGapsSeparateCards() {
+        val words = listOf(TextWord("Sol", 0, 0, 40, 30), TextWord("Ring", 50, 0, 100, 30), TextWord("Opt", 400, 0, 440, 30))
+        assertEquals(listOf("Sol Ring", "Opt"), names(TextLine("Sol Ring Opt", 0, 0, 440, 30, words = words)))
+    }
+
+    @Test fun partlyHiddenCopiesAreRecoveredButFlagged() {
+        val cards = CardDetector.tally(detector.detect(listOf(line("Hallowed Fountain", 0, 0), line("Hallowed Fou", 0, 60), line("Hollcwed Fcuntoin", 0, 120), line("Draw two cards", 0, 200))))
+        assertEquals(listOf(ScannedCard("Hallowed Fountain", 3, true)), cards)
+    }
+
+    private fun pile(names: List<String>, x: Int, y: Int, columns: Int, stack: Int = 4) =
+        names.mapIndexed { i, n -> line(n, x + (i / stack % columns) * 640, y + (i / stack / columns) * 1100 + (i % stack) * 60) }
+
+    @Test fun sideboardSetApartIsRecognized() {
+        val main = List(60) { listOf("Path to Exile", "Hallowed Fountain", "Counterspell")[it / 4 % 3] }
+        val side = List(15) { "Sol Ring" }
+        val below = detector.read(pile(main, 0, 0, 5) + pile(side, 0, 4000, 5))
+        assertEquals(75, below.cards.size)
+        assertEquals(15, PileSplitter.sideboard(below).size)
+        val beside = detector.read(pile(main, 0, 0, 5) + pile(side, 3900, 0, 2))
+        val cards = CardDetector.tally(beside.cards, PileSplitter.sideboard(beside))
+        assertEquals(15, cards.filter { it.section == Section.SIDEBOARD }.sumOf { it.quantity })
+        assertTrue(PileSplitter.sideboard(detector.read(pile(main + side, 0, 0, 5))).isEmpty())
+        // A pile whose titles couldn't be named isn't an empty space.
+        val missed = pile(main, 0, 0, 5) + (0..3).map { line("Xqzzv Bwkkt", 3200, it * 1100) } + pile(side, 3840, 0, 1)
+        assertTrue(PileSplitter.sideboard(detector.read(missed)).isEmpty())
+    }
+
+    @Test fun liveScanAddsEachCardOnce() {
+        val live = LiveScan()
+        var t = 0L
+        fun show(name: String?, frames: Int) = (1..frames).mapNotNull { t += 200; live.see(name, t) }
+        assertEquals(listOf("Opt"), show("Opt", 20))
+        assertEquals(listOf("Sol Ring"), show("Sol Ring", 5))
+        assertEquals(listOf("Opt"), show("Opt", 5))
+        show(null, 6)
+        assertEquals(listOf("Opt"), show("Opt", 5))
+        assertTrue(show("Island", 2).isEmpty())
+    }
 
     @Test fun suggestions() {
         assertEquals("Lightning Bolt", index.suggest("light")[0])
