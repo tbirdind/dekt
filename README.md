@@ -17,7 +17,8 @@ Text recognition runs on the phone (ML Kit). Names are matched against Scryfall'
 
 ## Good to know
 
-- The forms use the app's own layout, not a Wizards of the Coast document. Ask your organizer if they need a specific sheet.
+- 60-card decks can use the official deck registration sheet or Dekt's own layout. Commander uses Dekt's own layout.
+- `app/src/main/assets/official_sheet.png` is © Wizards of the Coast. Remove it before making this repo public or publishing the app, unless you have permission.
 - Names are read in English only, and the app doesn't record which printing you own.
 - `app/debug.keystore` is a public signing key so updates install over each other. Use a private key before publishing to an app store.
 - `core/` has no Android code, so its tests run anywhere with `./gradlew testDebugUnitTest`.

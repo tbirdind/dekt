@@ -90,6 +90,20 @@ class CoreTest {
         assertEquals(sixty, sixty.rename(sixty.cards[0], "Lightning Bolt"))
     }
 
+    @Test fun officialSheetHoldsEveryCardWithBasicsOnTheRight() {
+        val layout = FormLayout { t, s, _ -> t.length * s * 0.5f }
+        var deck = Deck("5", "Big", DeckFormat.SIXTY).add("Forest", 20, Section.MAIN)
+        for (i in 1..45) deck = deck.add("Card $i", 1, Section.MAIN)
+        for (i in 1..15) deck = deck.add("Side $i", 1, Section.SIDEBOARD)
+        val pages = layout.pages(deck, official = true)
+        assertEquals(2, pages.size)
+        val texts = pages.flatten().filterIsInstance<Mark.Text>()
+        deck.cards.forEach { c -> assertEquals(1, texts.count { it.text == c.name }) }
+        val small = layout.pages(sixty, official = true).single().filterIsInstance<Mark.Text>()
+        assertTrue(small.first { it.text == "Island" }.x > 343f)
+        assertTrue(small.first { it.text == "Lightning Bolt" }.x < 343f)
+    }
+
     @Test fun formsHoldEveryCard() {
         val layout = FormLayout { t, s, _ -> t.length * s * 0.5f }
         var big = Deck("3", "Big", DeckFormat.SIXTY)

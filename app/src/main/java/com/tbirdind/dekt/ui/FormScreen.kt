@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.tbirdind.dekt.AppModel
 import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.DeckExport
+import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.PlayerInfo
 import com.tbirdind.dekt.form.FormPdf
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,7 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember(deck.id) { mutableStateOf(deck.info) }
     val filled = deck.copy(info = info)
+    val official = model.officialSheet && deck.format == DeckFormat.SIXTY
     val fileName = DeckExport.fileName(deck, "registration")
 
     fun change(next: PlayerInfo) { info = next; model.update(deck.copy(info = next)) }
@@ -66,14 +69,14 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(FormPdf.bytes(filled)) } }.isSuccess
+                runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(FormPdf.bytes(context, filled, official)) } }.isSuccess
             }
             toast(context, if (saved) "PDF saved" else "Couldn't save the PDF there.")
         }
     }
-    val pages by produceState(emptyList<ImageBitmap>(), filled) {
+    val pages by produceState(emptyList<ImageBitmap>(), filled, official) {
         delay(300)
-        value = withContext(Dispatchers.Default) { FormPdf.preview(filled).map { it.asImageBitmap() } }
+        value = withContext(Dispatchers.Default) { FormPdf.preview(context, filled, official).map { it.asImageBitmap() } }
     }
 
     Screen(
@@ -83,7 +86,7 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
             IconButton(onClick = {
                 scope.launch {
                     val (file, uri) = sharedFile(context, "$fileName.pdf")
-                    withContext(Dispatchers.IO) { file.writeBytes(FormPdf.bytes(filled)) }
+                    withContext(Dispatchers.IO) { file.writeBytes(FormPdf.bytes(context, filled, official)) }
                     val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     send.clipData = android.content.ClipData.newRawUri(null, uri)
@@ -96,7 +99,7 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedButton(onClick = { FormPdf.print(context, filled, fileName) }, modifier = Modifier.weight(1f)) { Text("Print") }
+                OutlinedButton(onClick = { FormPdf.print(context, filled, official, fileName) }, modifier = Modifier.weight(1f)) { Text("Print") }
                 Button(onClick = { saver.launch("$fileName.pdf") }, modifier = Modifier.weight(1f)) { Text("Save PDF") }
             }
         }
@@ -106,9 +109,13 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             deck.problems().forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (deck.format == DeckFormat.SIXTY) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = official, onClick = { model.useOfficialSheet(true) }, label = { Text("Official sheet") })
+                FilterChip(selected = !official, onClick = { model.useOfficialSheet(false) }, label = { Text("Dekt layout") })
+            }
             Field("First name", info.firstName) { change(info.copy(firstName = it)) }
             Field("Last name", info.lastName) { change(info.copy(lastName = it)) }
-            Field("Player ID (if your event asks for one)", info.playerId) { change(info.copy(playerId = it)) }
+            if (!official) Field("Player ID (if your event asks for one)", info.playerId) { change(info.copy(playerId = it)) }
             Field("Event", info.event) { change(info.copy(event = it)) }
             Field("Location", info.location) { change(info.copy(location = it)) }
             Field("Date", info.date, trailing = {

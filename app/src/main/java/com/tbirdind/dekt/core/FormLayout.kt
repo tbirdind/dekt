@@ -2,7 +2,7 @@ package com.tbirdind.dekt.core
 
 /** Drawing steps for a form page. Units are points on US Letter paper (612 x 792). */
 sealed interface Mark {
-    data class Text(val text: String, val x: Float, val y: Float, val size: Float, val bold: Boolean = false, val align: Align = Align.LEFT) : Mark
+    data class Text(val text: String, val x: Float, val y: Float, val size: Float, val bold: Boolean = false, val align: Align = Align.LEFT, val upward: Boolean = false) : Mark
     data class Line(val x1: Float, val y1: Float, val x2: Float, val y2: Float, val width: Float = 0.6f) : Mark
     data class Box(val x: Float, val y: Float, val w: Float, val h: Float, val shaded: Boolean = false) : Mark
 }
@@ -13,7 +13,51 @@ fun interface TextMeasure { fun width(text: String, size: Float, bold: Boolean):
 
 class FormLayout(private val measure: TextMeasure) {
 
-    fun pages(deck: Deck): List<List<Mark>> = if (deck.format == DeckFormat.COMMANDER) commander(deck) else sixty(deck)
+    /** With [official], the marks are only the answers, placed to land on the official 60-card sheet. */
+    fun pages(deck: Deck, official: Boolean = false): List<List<Mark>> = when {
+        deck.format == DeckFormat.COMMANDER -> commander(deck)
+        official -> official(deck)
+        else -> sixty(deck)
+    }
+
+    private fun official(deck: Deck): List<List<Mark>> {
+        val leftRows = 31
+        val rightRows = 11
+        val sideRows = 15
+        val (basics, spells) = deck.inSection(Section.MAIN).partition { Deck.isBasic(it.name) }
+        // The sheet asks for basic lands in the right-hand column.
+        val main: List<DeckCard?> = spells + List(maxOf(0, leftRows - spells.size)) { null } + basics
+        val side = deck.inSection(Section.SIDEBOARD)
+        val i = deck.info
+        val pageCount = maxOf(1, pagesFor(main.size, leftRows + rightRows), pagesFor(side.size, sideRows))
+        return (0 until pageCount).map { p ->
+            Page().apply {
+                fun rows(cards: List<DeckCard?>, x: Float, firstLine: Float) = cards.forEachIndexed { r, card ->
+                    if (card == null) return@forEachIndexed
+                    val base = firstLine + r * 17.99f - 3.5f
+                    text(card.quantity.toString(), x + 21, base, 11f, bold = true, align = Align.CENTER)
+                    fitted(card.name, x + 57, base, 174f, 11f)
+                }
+                val onPage = main.drop(p * (leftRows + rightRows)).take(leftRows + rightRows)
+                rows(onPage.take(leftRows), 72f, 187.2f)
+                rows(onPage.drop(leftRows), 343f, 187.2f)
+                rows(side.drop(p * sideRows).take(sideRows), 343f, 421f)
+
+                text(i.lastName.trim().take(1).uppercase(), 563.5f, 51f, 18f, bold = true, align = Align.CENTER)
+                fitted(i.date, 181f, 72.5f, 170f, 11f)
+                fitted(i.event, 413f, 72.5f, 158f, 11f)
+                fitted(i.location, 181f, 97f, 170f, 11f)
+                fitted(deck.name, 413f, 97f, 158f, 11f)
+                fitted(i.designer, 413f, 121.5f, 158f, 11f)
+                upward(i.firstName, 53f, 493f, 338f)
+                upward(i.lastName, 53f, 704f, 156f)
+                text(deck.count(Section.MAIN).toString(), 281f, 747.5f, 14f, bold = true, align = Align.CENTER)
+                if (deck.count(Section.SIDEBOARD) > 0) {
+                    text(deck.count(Section.SIDEBOARD).toString(), 551f, 694.5f, 14f, bold = true, align = Align.CENTER)
+                }
+            }.marks
+        }
+    }
 
     private fun sixty(deck: Deck): List<List<Mark>> {
         val main = rows(deck.inSection(Section.MAIN))
@@ -144,6 +188,13 @@ class FormLayout(private val measure: TextMeasure) {
 
         fun text(t: String, x: Float, y: Float, size: Float, bold: Boolean = false, align: Align = Align.LEFT) {
             if (t.isNotEmpty()) marks.add(Mark.Text(t, x, y, size, bold, align))
+        }
+
+        /** Text reading from bottom to top, for the name strip on the official sheet. */
+        fun upward(t: String, x: Float, y: Float, length: Float) {
+            var s = 14f
+            while (s > 6f && measure.width(t, s, false) > length) s -= 0.25f
+            if (t.isNotEmpty()) marks.add(Mark.Text(t, x, y, s, upward = true))
         }
 
         /** Shrinks long text to fit, then trims it as a last resort. */

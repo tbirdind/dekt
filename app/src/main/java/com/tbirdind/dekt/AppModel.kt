@@ -61,6 +61,13 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var apiKey by mutableStateOf(settings.getString("apiKey", "") ?: ""); private set
     var aiModel by mutableStateOf(settings.getString("aiModel", null) ?: AiScanner.DEFAULT_MODEL); private set
 
+    var officialSheet by mutableStateOf(settings.getBoolean("officialSheet", true)); private set
+
+    fun useOfficialSheet(yes: Boolean) {
+        officialSheet = yes
+        settings.edit().putBoolean("officialSheet", yes).apply()
+    }
+
     init { loadCards() }
 
     fun loadCards() {
