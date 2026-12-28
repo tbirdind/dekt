@@ -87,7 +87,7 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
                 item {
                     Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { model.rotateScan() }) { Text("Rotate and rescan") }
-                        if (model.apiKey.isNotEmpty()) OutlinedButton(onClick = { model.scanWithAi() }) { Text("Read with AI") }
+                        if (model.ai.ready) OutlinedButton(onClick = { model.scanWithAi() }) { Text("Read with ${model.ai.provider.label}") }
                     }
                 }
                 itemsIndexed(scan.cards) { i, card ->

@@ -18,7 +18,9 @@ import com.tbirdind.dekt.core.ScannedCard
 import com.tbirdind.dekt.core.Section
 import com.tbirdind.dekt.data.CardNames
 import com.tbirdind.dekt.data.DeckStore
+import com.tbirdind.dekt.scan.AiProvider
 import com.tbirdind.dekt.scan.AiScanner
+import com.tbirdind.dekt.scan.AiSettings
 import com.tbirdind.dekt.scan.PhoneScanner
 import com.tbirdind.dekt.scan.Photos
 import kotlinx.coroutines.CancellationException
@@ -58,8 +60,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var updatingCards by mutableStateOf(false); private set
     var cardUpdateResult by mutableStateOf<String?>(null); private set
     var scan by mutableStateOf<Scan?>(null); private set
-    var apiKey by mutableStateOf(settings.getString("apiKey", "") ?: ""); private set
-    var aiModel by mutableStateOf(settings.getString("aiModel", null) ?: AiScanner.DEFAULT_MODEL); private set
+    var ai by mutableStateOf(loadAi()); private set
 
     var officialSheet by mutableStateOf(settings.getBoolean("officialSheet", true)); private set
 
@@ -176,9 +177,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun scanWithAi() {
         val current = scan ?: return
         scanJob?.cancel()
-        scan = current.copy(busy = "Asking the AI service…", error = null)
+        scan = current.copy(busy = "Asking ${ai.provider.label}…", error = null)
         scanJob = viewModelScope.launch {
-            readAll { index, uri -> AiScanner.read(Photos.load(context, uri, 2000, current.rotation), apiKey, aiModel, index) }
+            readAll { index, uri -> AiScanner.read(Photos.load(context, uri, 2000, current.rotation), ai, index) }
         }
     }
 
@@ -218,9 +219,27 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun closeScan() { scanJob?.cancel(); scan = null }
 
-    fun saveSettings(key: String, model: String) {
-        apiKey = key.trim()
-        aiModel = model.trim().ifEmpty { AiScanner.DEFAULT_MODEL }
-        settings.edit().putString("apiKey", apiKey).putString("aiModel", aiModel).apply()
+    // AI settings. Each provider keeps its own key and model, saved as they're typed.
+
+    private fun loadAi(): AiSettings {
+        // Versions before 1.0.4 only had one key, for Claude.
+        settings.getString("apiKey", null)?.let { old ->
+            settings.edit().putString("key_CLAUDE", old).remove("apiKey").remove("aiModel").apply()
+        }
+        val saved = settings.getString("provider", null)
+        return savedAi(AiProvider.entries.firstOrNull { it.name == saved } ?: AiProvider.CLAUDE)
+    }
+
+    private fun savedAi(p: AiProvider) =
+        AiSettings(p, settings.getString("key_${p.name}", "") ?: "", settings.getString("model_${p.name}", "") ?: "")
+
+    fun chooseProvider(p: AiProvider) {
+        settings.edit().putString("provider", p.name).apply()
+        ai = savedAi(p)
+    }
+
+    fun editAi(key: String = ai.key, model: String = ai.model) {
+        ai = ai.copy(key = key.trim(), model = model.trim())
+        settings.edit().putString("key_${ai.provider.name}", ai.key).putString("model_${ai.provider.name}", ai.model).apply()
     }
 }

@@ -13,7 +13,7 @@ Each push to `main` builds an APK. On your phone, open the repo's **Releases** p
 
 ## How it reads cards
 
-Text recognition runs on the phone (ML Kit). Names are matched against Scryfall's card list, which is saved on the phone and refreshed weekly. To update it yourself, open Settings and tap **Update card list**. If you add a Claude API key in Settings, a "Read with AI" button sends hard photos to the Claude API, billed to your key.
+Text recognition runs on the phone (ML Kit). Names are matched against Scryfall's card list, which is saved on the phone and refreshed weekly. To update it yourself, open Settings and tap **Update card list**. For hard photos you can add your own API key in Settings for Claude, ChatGPT, Gemini, Grok, Mistral or OpenRouter. A "Read with" button then appears after each scan and sends the photo to that service, billed to your account.
 
 ## Good to know
 
