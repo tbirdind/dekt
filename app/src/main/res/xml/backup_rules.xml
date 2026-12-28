@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The API key never leaves the phone in a backup. -->
+<full-backup-content><exclude domain="sharedpref" path="settings.xml" /></full-backup-content>

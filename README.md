@@ -1,0 +1,25 @@
+# Dekt
+
+An Android app that reads Magic: The Gathering cards from photos and turns them into decklists and tournament registration forms.
+
+- Take a photo or choose existing ones: single cards, spreads, overlapping rows, binder pages.
+- Check the names and quantities, then add them to the main deck, sideboard or commander slot.
+- Export a list to paste or upload into Moxfield or Archidekt.
+- Fill out a 60-card or Commander registration form, then save it as a PDF or print it.
+
+## Install
+
+Each push to `main` builds an APK. On your phone, open the repo's **Releases** page, tap `Dekt.apk`, and allow your browser to install apps if Android asks. The first launch needs internet to download the card list.
+
+## How it reads cards
+
+Text recognition runs on the phone (ML Kit). Names are matched against Scryfall's card list, which is saved on the phone and refreshed weekly. If you add a Claude API key in Settings, a "Read with AI" button sends hard photos to the Claude API, billed to your key.
+
+## Good to know
+
+- The forms use the app's own layout, not a Wizards of the Coast document. Ask your organizer if they need a specific sheet.
+- Names are read in English only, and the app doesn't record which printing you own.
+- `app/debug.keystore` is a public signing key so updates install over each other. Use a private key before publishing to an app store.
+- `core/` has no Android code, so its tests run anywhere with `./gradlew testDebugUnitTest`.
+
+Dekt is unofficial fan content and is not approved by or affiliated with Wizards of the Coast, Scryfall, Moxfield or Archidekt.

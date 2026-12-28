@@ -1,0 +1,172 @@
+package com.tbirdind.dekt
+
+import android.app.Application
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.tbirdind.dekt.core.CardDetector
+import com.tbirdind.dekt.core.Deck
+import com.tbirdind.dekt.core.DeckFormat
+import com.tbirdind.dekt.core.NameIndex
+import com.tbirdind.dekt.core.PlayerInfo
+import com.tbirdind.dekt.core.ScannedCard
+import com.tbirdind.dekt.core.Section
+import com.tbirdind.dekt.data.CardNames
+import com.tbirdind.dekt.data.DeckStore
+import com.tbirdind.dekt.scan.AiScanner
+import com.tbirdind.dekt.scan.PhoneScanner
+import com.tbirdind.dekt.scan.Photos
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.UUID
+
+data class Scan(
+    val photos: List<Uri>,
+    val rotation: Int = 0,
+    val busy: String? = null,
+    val cards: List<ScannedCard> = emptyList(),
+    val error: String? = null
+)
+
+class AppModel(app: Application) : AndroidViewModel(app) {
+    private val context: Context = app
+    private val store = DeckStore(app)
+    private val cardNames = CardNames(app)
+    private val scanner by lazy { PhoneScanner() }
+    private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val saving = Mutex()
+    private val loading = Mutex()
+    private var scanJob: Job? = null
+
+    var decks by mutableStateOf(store.load()); private set
+    var index by mutableStateOf<NameIndex?>(null); private set
+    var indexError by mutableStateOf<String?>(null); private set
+    var scan by mutableStateOf<Scan?>(null); private set
+    var apiKey by mutableStateOf(settings.getString("apiKey", "") ?: ""); private set
+    var aiModel by mutableStateOf(settings.getString("aiModel", null) ?: AiScanner.DEFAULT_MODEL); private set
+
+    init { loadCards() }
+
+    fun loadCards() {
+        viewModelScope.launch {
+            try {
+                requireIndex()
+                if (cardNames.isStale) {
+                    // Pick up newly released cards; the saved list still works if this fails.
+                    runCatching { cardNames.download(); index = cardNames.load() }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("AppModel", "Card list", e)
+            }
+        }
+    }
+
+    private suspend fun requireIndex(): NameIndex = loading.withLock {
+        index ?: try {
+            indexError = null
+            cardNames.load().also { index = it }
+        } catch (e: IOException) {
+            indexError = "Couldn't download the card list. Connect to the internet and try again."
+            throw IOException(indexError, e)
+        }
+    }
+
+    // Decks
+
+    fun deck(id: String) = decks.firstOrNull { it.id == id }
+
+    fun newDeck(name: String, format: DeckFormat): String {
+        val last = decks.lastOrNull()?.info ?: PlayerInfo()
+        val info = PlayerInfo(firstName = last.firstName, lastName = last.lastName, playerId = last.playerId, location = last.location)
+        val deck = Deck(UUID.randomUUID().toString(), name.trim().ifEmpty { "New deck" }, format, info = info)
+        saveAll(decks + deck)
+        return deck.id
+    }
+
+    fun update(deck: Deck) = saveAll(decks.map { if (it.id == deck.id) deck else it })
+    fun delete(id: String) = saveAll(decks.filter { it.id != id })
+
+    private fun saveAll(next: List<Deck>) {
+        decks = next
+        // Always writes the newest list, so quick edits can't be saved out of order.
+        viewModelScope.launch { saving.withLock { val now = decks; withContext(Dispatchers.IO) { store.save(now) } } }
+    }
+
+    // Scanning
+
+    fun startScan(photos: List<Uri>, rotation: Int = 0) {
+        if (photos.isEmpty()) return
+        scanJob?.cancel()
+        scan = Scan(photos, rotation, busy = "Getting the card list…")
+        scanJob = viewModelScope.launch {
+            readAll { index, uri ->
+                val lines = scanner.read(Photos.load(context, uri, 4096, rotation))
+                withContext(Dispatchers.Default) { CardDetector.tally(CardDetector(index).detect(lines)) }
+            }
+        }
+    }
+
+    fun scanWithAi() {
+        val current = scan ?: return
+        scanJob?.cancel()
+        scan = current.copy(busy = "Asking the AI service…", error = null)
+        scanJob = viewModelScope.launch {
+            readAll { index, uri -> AiScanner.read(Photos.load(context, uri, 2000, current.rotation), apiKey, aiModel, index) }
+        }
+    }
+
+    private suspend fun readAll(readPhoto: suspend (NameIndex, Uri) -> List<ScannedCard>) {
+        val start = scan ?: return
+        try {
+            val index = requireIndex()
+            val found = ArrayList<ScannedCard>()
+            start.photos.forEachIndexed { i, uri ->
+                scan = scan?.copy(busy = if (start.photos.size == 1) "Reading cards…" else "Reading photo ${i + 1} of ${start.photos.size}…")
+                found += readPhoto(index, uri)
+            }
+            val merged = found.groupBy { it.name }.map { (name, c) -> ScannedCard(name, c.sumOf { it.quantity }, c.any { it.needsCheck }) }
+            scan = scan?.copy(busy = null, cards = merged, error = null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("AppModel", "Scan failed", e)
+            scan = scan?.copy(busy = null, error = e.message ?: "Couldn't read that photo.")
+        } catch (e: OutOfMemoryError) {
+            scan = scan?.copy(busy = null, error = "That photo is too big for this phone's memory. Try a smaller one.")
+        }
+    }
+
+    fun rotateScan() { scan?.let { startScan(it.photos, (it.rotation + 90) % 360) } }
+
+    fun editScanned(position: Int, card: ScannedCard?) {
+        val s = scan ?: return
+        scan = s.copy(cards = s.cards.toMutableList().also { if (card == null || card.quantity < 1) it.removeAt(position) else it[position] = card })
+    }
+
+    fun acceptScan(deckId: String, section: Section) {
+        val s = scan ?: return
+        deck(deckId)?.let { d -> update(s.cards.fold(d) { acc, c -> acc.add(c.name, c.quantity, section) }) }
+        closeScan()
+    }
+
+    fun closeScan() { scanJob?.cancel(); scan = null }
+
+    fun saveSettings(key: String, model: String) {
+        apiKey = key.trim()
+        aiModel = model.trim().ifEmpty { AiScanner.DEFAULT_MODEL }
+        settings.edit().putString("apiKey", apiKey).putString("aiModel", aiModel).apply()
+    }
+}
