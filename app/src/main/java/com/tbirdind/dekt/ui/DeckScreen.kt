@@ -1,7 +1,5 @@
 package com.tbirdind.dekt.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,12 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.tbirdind.dekt.AppModel
 import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.DeckCard
-import com.tbirdind.dekt.core.DeckExport
 import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.Section
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Unit) {
@@ -159,48 +152,5 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
         text = { OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true) },
         confirmButton = { TextButton(onClick = { onSave(name.trim()) }, enabled = name.isNotBlank()) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-@Composable
-private fun ExportDialog(deck: Deck, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pending by remember { mutableStateOf("") }
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) scope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(pending.toByteArray()) } }.isSuccess
-            }
-            toast(context, if (saved) "Decklist saved" else "Couldn't save the decklist there.")
-            onDismiss()
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Export decklist") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Copy the list, then paste it into the site's import box.")
-                listOf(
-                    Triple("Moxfield", "https://moxfield.com", DeckExport.moxfield(deck)),
-                    Triple("Archidekt", "https://archidekt.com", DeckExport.archidekt(deck))
-                ).forEach { (site, url, list) ->
-                    Text(site, style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            copyText(context, "$site decklist", list)
-                            openOutside(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }) { Text("Copy and open") }
-                        OutlinedButton(onClick = { pending = list; saver.launch(DeckExport.fileName(deck, "${site.lowercase()}.txt")) }) { Text("Save file") }
-                        TextButton(onClick = {
-                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, list)
-                            openOutside(context, Intent.createChooser(send, "Share decklist"))
-                        }) { Text("Share") }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
     )
 }

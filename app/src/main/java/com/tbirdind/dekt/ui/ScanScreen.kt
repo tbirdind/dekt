@@ -15,12 +15,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,12 +36,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.tbirdind.dekt.AppModel
 import com.tbirdind.dekt.Scan
 import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.Section
+import com.tbirdind.dekt.scan.AiSettings
 import com.tbirdind.dekt.scan.Photos
 
 @Composable
@@ -45,6 +51,7 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
     val context = LocalContext.current
     var section by remember { mutableStateOf(Section.MAIN) }
     var fixing by remember { mutableStateOf<Int?>(null) }
+    var warning by remember { mutableStateOf(false) }
     val total = scan.cards.sumOf { it.quantity }
 
     Screen(
@@ -87,7 +94,7 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
                 item {
                     Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { model.rotateScan() }) { Text("Rotate and rescan") }
-                        if (model.ai.ready) OutlinedButton(onClick = { model.scanWithAi() }) { Text("Read with ${model.ai.provider.label}") }
+                        if (model.ai.ready) OutlinedButton(onClick = { if (model.warnBeforeAi) warning = true else model.scanWithAi() }) { Text("Read with ${model.ai.provider.label}") }
                     }
                 }
                 itemsIndexed(scan.cards) { i, card ->
@@ -103,6 +110,11 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
         }
     }
 
+    if (warning) AiWarning(model.ai, scan.photos.size, onDismiss = { warning = false }) { neverAgain ->
+        warning = false
+        if (neverAgain) model.changeAiWarning(false)
+        model.scanWithAi()
+    }
     fixing?.let { i ->
         val card = scan.cards.getOrNull(i)
         if (card != null) CardPicker("Change card", model.index, card.name, onDismiss = { fixing = null }) { name ->
@@ -110,4 +122,30 @@ fun ScanScreen(model: AppModel, deck: Deck, scan: Scan, back: () -> Unit) {
             model.editScanned(i, card.copy(name = name, needsCheck = false))
         }
     }
+}
+
+/** Shown before a scan switches from the phone to a paid service. */
+@Composable
+private fun AiWarning(ai: AiSettings, photos: Int, onDismiss: () -> Unit, onSend: (neverAgain: Boolean) -> Unit) {
+    var neverAgain by remember { mutableStateOf(false) }
+    val what = if (photos == 1) "this photo" else "$photos photos"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Switch to ${ai.provider.label}?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("So far this scan has stayed on your phone for free. Continuing sends $what to ${ai.provider.company} using your API key, and they may charge your account.")
+                Row(
+                    Modifier.fillMaxWidth().toggleable(neverAgain, role = Role.Checkbox) { neverAgain = it }.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = neverAgain, onCheckedChange = null)
+                    Text("Never show this again")
+                }
+                if (neverAgain) Text("You can turn this warning back on in Settings.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Button(onClick = { onSend(neverAgain) }) { Text(if (photos == 1) "Send photo" else "Send photos") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

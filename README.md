@@ -4,7 +4,7 @@ An Android app that reads Magic: The Gathering cards from photos and turns them 
 
 - Take a photo or choose existing ones: single cards, spreads, overlapping rows, binder pages.
 - Check the names and quantities, then add them to the main deck, sideboard or commander slot.
-- Export a list to paste or upload into Moxfield or Archidekt.
+- Export a list for Moxfield, Archidekt or Magic Online (`.dek` or `.txt`), or as plain text.
 - Fill out a 60-card or Commander registration form, then save it as a PDF or print it.
 
 ## Install
@@ -13,7 +13,7 @@ Each push to `main` builds an APK. On your phone, open the repo's **Releases** p
 
 ## How it reads cards
 
-Text recognition runs on the phone (ML Kit). Names are matched against Scryfall's card list, which is saved on the phone and refreshed weekly. To update it yourself, open Settings and tap **Update card list**. For hard photos you can add your own API key in Settings for Claude, ChatGPT, Gemini, Grok, Mistral or OpenRouter. A "Read with" button then appears after each scan and sends the photo to that service, billed to your account.
+Text recognition runs on the phone (ML Kit). Names are matched against Scryfall's card list, which is saved on the phone and refreshed weekly. To update it yourself, open Settings and tap **Update card list**. For hard photos you can add your own API key in Settings for Claude, ChatGPT, Gemini, Grok, Mistral or OpenRouter. A "Read with" button then appears after each scan and sends the photo to that service, billed to your account. Dekt warns you before sending a photo, unless you turn that off.
 
 ## Good to know
 

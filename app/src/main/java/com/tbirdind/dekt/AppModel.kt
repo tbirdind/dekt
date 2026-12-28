@@ -69,6 +69,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         settings.edit().putBoolean("officialSheet", yes).apply()
     }
 
+    /** Whether to ask before a scan leaves the phone for an AI service. */
+    var warnBeforeAi by mutableStateOf(settings.getBoolean("warnBeforeAi", true)); private set
+
+    fun changeAiWarning(on: Boolean) {
+        warnBeforeAi = on
+        settings.edit().putBoolean("warnBeforeAi", on).apply()
+    }
+
     init { loadCards() }
 
     fun loadCards() {

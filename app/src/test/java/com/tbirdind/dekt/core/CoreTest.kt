@@ -76,6 +76,38 @@ class CoreTest {
         assertEquals("Izzet-Burn-moxfield.txt", DeckExport.fileName(sixty, "moxfield.txt"))
     }
 
+    @Test fun plainTextExport() = assertEquals("Deck\n56 Island\n4 Lightning Bolt\n\nSideboard\n2 Counterspell\n", DeckExport.plainText(sixty))
+
+    @Test fun mtgoExports() {
+        val deck = Deck("9", "Odds & Ends", DeckFormat.COMMANDER)
+            .add("Fire // Ice", 1, Section.MAIN).add("Bonecrusher Giant // Stomp", 1, Section.MAIN)
+            .add("Dragon's Approach", 2, Section.MAIN).add("Paper Only", 1, Section.MAIN).add("Krenko, Mob Boss", 1, Section.COMMANDER)
+        val known = mapOf(
+            "Fire // Ice" to MtgoCard(11, true), "Bonecrusher Giant // Stomp" to MtgoCard(12, false),
+            "Dragon's Approach" to MtgoCard(13, false), "Krenko, Mob Boss" to MtgoCard(14, false)
+        )
+        assertEquals(
+            "1 Bonecrusher Giant\r\n2 Dragon's Approach\r\n1 Fire/Ice\r\n1 Paper Only\r\n\r\n1 Krenko, Mob Boss\r\n",
+            DeckExport.mtgoText(deck, known)
+        )
+        val dek = DeckExport.mtgoDek(deck, known)
+        assertTrue("""<Cards CatID="11" Quantity="1" Sideboard="false" Name="Fire/Ice" Annotation="0" />""" in dek)
+        assertTrue("""<Cards CatID="14" Quantity="1" Sideboard="true" Name="Krenko, Mob Boss" Annotation="0" />""" in dek)
+        assertEquals(listOf("Paper Only"), DeckExport.notOnMtgo(deck, known))
+        val xml = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(dek.byteInputStream())
+        val cards = xml.getElementsByTagName("Cards")
+        assertEquals(4, cards.length)
+        assertEquals("Dragon's Approach", cards.item(1).attributes.getNamedItem("Name").nodeValue)
+    }
+
+    @Test fun mtgoSearchesStayUnderTheLimit() {
+        val names = (1..100).map { "A Fairly Long Card Name Number $it" }
+        val searches = DeckExport.mtgoSearches(names)
+        assertTrue(searches.size > 1 && searches.all { it.length <= 1000 })
+        names.forEach { n -> assertEquals(1, searches.count { "!\"$n\"" in it }) }
+        assertTrue(DeckExport.mtgoSearches(emptyList()).isEmpty())
+    }
+
     @Test fun deckRules() {
         assertTrue(sixty.problems().isEmpty())
         assertEquals(1, sixty.add("Lightning Bolt", 1, Section.SIDEBOARD).problems().size)
