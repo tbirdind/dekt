@@ -104,6 +104,26 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             .putBoolean("rememberFormat", next.rememberFormat).putBoolean("rememberVisibility", next.rememberVisibility).apply()
     }
 
+    /** Your name, player ID and deck designer, used to prefill every deck's registration form. */
+    var player by mutableStateOf(loadPlayer()); private set
+
+    private fun loadPlayer(): PlayerInfo {
+        if (settings.contains("player_firstName")) {
+            fun saved(field: String) = settings.getString("player_$field", "") ?: ""
+            return PlayerInfo(firstName = saved("firstName"), lastName = saved("lastName"), playerId = saved("playerId"), designer = saved("designer"))
+        }
+        // Nothing saved yet, so start from what was typed on earlier decks, newest first.
+        return decks.asReversed().fold(PlayerInfo()) { found, deck -> found.filledFrom(deck.info) }
+    }
+
+    fun savePlayer(info: PlayerInfo) {
+        val next = info.reusable()
+        if (next == player) return
+        player = next
+        settings.edit().putString("player_firstName", next.firstName).putString("player_lastName", next.lastName)
+            .putString("player_playerId", next.playerId).putString("player_designer", next.designer).apply()
+    }
+
     init { loadCards() }
 
     fun loadCards() {
@@ -180,9 +200,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun newDeck(name: String, play: PlayFormat, visibility: Visibility): String {
         saveDefaults(deckDefaults.copy(play = play, visibility = visibility))
-        val last = decks.lastOrNull()?.info ?: PlayerInfo()
-        val info = PlayerInfo(firstName = last.firstName, lastName = last.lastName, playerId = last.playerId, location = last.location)
-        val deck = Deck(UUID.randomUUID().toString(), name.trim().ifEmpty { "New deck" }, play.shape, info = info, play = play, visibility = visibility)
+        val deck = Deck(UUID.randomUUID().toString(), name.trim().ifEmpty { "New deck" }, play.shape, play = play, visibility = visibility)
         saveAll(decks + deck)
         return deck.id
     }

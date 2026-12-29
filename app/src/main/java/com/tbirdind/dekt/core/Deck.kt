@@ -36,7 +36,16 @@ data class PlayerInfo(
     val location: String = "",
     val date: String = "",
     val designer: String = ""
-)
+) {
+    /** The details that are the same at every event. Event, location and date are always typed fresh. */
+    fun reusable() = PlayerInfo(firstName = firstName, lastName = lastName, playerId = playerId, designer = designer)
+
+    /** Fills blanks from [saved], leaving anything already written for this deck alone. */
+    fun filledFrom(saved: PlayerInfo) = copy(
+        firstName = firstName.ifBlank { saved.firstName }, lastName = lastName.ifBlank { saved.lastName },
+        playerId = playerId.ifBlank { saved.playerId }, designer = designer.ifBlank { saved.designer }
+    )
+}
 
 data class Deck(
     val id: String,

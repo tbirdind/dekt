@@ -176,6 +176,14 @@ class CoreTest {
         assertEquals(DeckFormat.COMMANDER, PlayFormat.DUEL.shape)
     }
 
+    @Test fun savedDetailsFillOnlyBlanks() {
+        val me = PlayerInfo("Sam", "Rivera", "123", "FNM", "Corner Games", "Dec 28", "Sam Rivera")
+        assertEquals(PlayerInfo("Sam", "Rivera", "123", designer = "Sam Rivera"), PlayerInfo().filledFrom(me))
+        assertEquals("Kai", PlayerInfo(designer = "Kai", event = "RCQ").filledFrom(me).designer)
+        assertEquals("RCQ", PlayerInfo(event = "RCQ").filledFrom(me).event)
+        assertEquals("", me.reusable().location)
+    }
+
     @Test fun deckRules() {
         assertTrue(sixty.problems().isEmpty())
         assertEquals(1, sixty.add("Lightning Bolt", 1, Section.SIDEBOARD).problems().size)

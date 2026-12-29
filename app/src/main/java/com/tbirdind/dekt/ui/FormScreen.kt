@@ -59,12 +59,17 @@ import java.time.format.FormatStyle
 fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var info by remember(deck.id) { mutableStateOf(deck.info) }
+    var info by remember(deck.id) { mutableStateOf(deck.info.filledFrom(model.player)) }
     val filled = deck.copy(info = info)
     val official = model.officialSheet && deck.format == DeckFormat.SIXTY
     val fileName = DeckExport.fileName(deck, "registration")
 
-    fun change(next: PlayerInfo) { info = next; model.update(deck.copy(info = next)) }
+    fun change(next: PlayerInfo) { 
+        // Only a change to your own details is worth remembering, not opening a deck made for someone else.
+        if (next.reusable() != info.reusable()) model.savePlayer(next)
+        info = next
+        model.update(deck.copy(info = next))
+    }
 
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) scope.launch {
@@ -113,6 +118,7 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
                 FilterChip(selected = official, onClick = { model.useOfficialSheet(true) }, label = { Text("Official sheet") })
                 FilterChip(selected = !official, onClick = { model.useOfficialSheet(false) }, label = { Text("Dekt layout") })
             }
+            Text("Dekt remembers your name, player ID and deck designer for your other decks.", style = MaterialTheme.typography.bodySmall)
             Field("First name", info.firstName) { change(info.copy(firstName = it)) }
             Field("Last name", info.lastName) { change(info.copy(lastName = it)) }
             if (!official) Field("Player ID (if your event asks for one)", info.playerId) { change(info.copy(playerId = it)) }
