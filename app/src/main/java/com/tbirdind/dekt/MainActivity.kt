@@ -59,7 +59,7 @@ private fun App(model: AppModel = viewModel()) {
     val goBack: () -> Unit = {
         when {
             scan != null -> model.closeScan()
-            screen.substringBefore('/') in setOf("form", "live", "site-MOXFIELD", "site-ARCHIDEKT") -> { screen = "deck/" + screen.substringAfter('/') }
+            screen.startsWith("form/") || screen.startsWith("live/") || screen.startsWith("site-") -> { screen = "deck/" + screen.substringAfter('/') }
             else -> { screen = "decks" }
         }
     }

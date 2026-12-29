@@ -97,10 +97,14 @@ fun ExportDialog(deck: Deck, onCreate: (DeckSite) -> Unit, onDismiss: () -> Unit
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DeckSite.entries.forEach { site ->
                     val list = site.list(deck)
-                    Heading(site.label, "Opens the site in Dekt and fills in the new deck form for you.")
+                    Heading(
+                        site.label,
+                        if (site == DeckSite.MELEE) "Create fills in Melee's form for you. Copy list gives you the layout Melee's Text Editor takes, ready to paste."
+                        else "Create opens the site in Dekt and fills in the new deck form for you."
+                    )
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { onCreate(site) }) { Text("Create on ${site.label}") }
-                        OutlinedButton(onClick = { copyText(context, "${site.label} decklist", list); toast(context, "Decklist copied") }) { Text("Copy") }
+                        OutlinedButton(onClick = { copyText(context, "${site.label} decklist", list); toast(context, "${site.label} decklist copied") }) { Text("Copy list") }
                         TextButton(onClick = { pending = list; saveText.launch(DeckExport.fileName(deck, "${site.host.substringBefore('.')}.txt")) }) { Text("Save") }
                         TextButton(onClick = { shareText(context, list) }) { Text("Share") }
                     }

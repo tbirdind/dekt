@@ -136,7 +136,7 @@ fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Un
     if (exporting) ExportDialog(deck, onCreate = { site ->
         exporting = false
         // Decks made before Dekt asked these questions get asked now.
-        if (deck.play == null || deck.visibility == null) sending = site else openSite(site)
+        if (deck.play == null || (deck.visibility == null && "visibility" in site.asks)) sending = site else openSite(site)
     }) { exporting = false }
 }
 

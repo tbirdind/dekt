@@ -20,6 +20,12 @@ object DeckExport {
         deck.inSection(s).map { "${it.quantity}x ${it.name}$tag" }
     }.joinToString("\n") + "\n"
 
+    /** Melee's headings, with only the front name of two-part cards, which its text editor accepts. */
+    fun melee(deck: Deck): String = Section.entries.filter { deck.count(it) > 0 }.joinToString("\n\n") { s ->
+        val heading = when (s) { Section.COMMANDER -> "Commander"; Section.MAIN -> "Main Deck"; Section.SIDEBOARD -> "Sideboard" }
+        heading + "\n" + deck.inSection(s).joinToString("\n") { "${it.quantity} ${it.name.substringBefore(" // ")}" }
+    } + "\n"
+
     /** Readable text with a heading over each part of the deck. */
     fun plainText(deck: Deck): String = Section.entries.filter { deck.count(it) > 0 }.joinToString("\n\n") { s ->
         val heading = when (s) { Section.COMMANDER -> "Commander"; Section.MAIN -> "Deck"; Section.SIDEBOARD -> "Sideboard" }

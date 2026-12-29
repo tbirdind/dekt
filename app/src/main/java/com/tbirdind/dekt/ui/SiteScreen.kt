@@ -40,16 +40,41 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-enum class DeckSite(val label: String, val host: String, val start: String, val addCards: String, val list: (Deck) -> String) {
-    MOXFIELD("Moxfield", "moxfield.com", "https://moxfield.com/decks/personal",
-        "Choose Paste in List to add the cards.", DeckExport::moxfield),
-    ARCHIDEKT("Archidekt", "archidekt.com", "https://archidekt.com/",
-        "Create the deck, then open Import on its page. Dekt pastes the cards in for you.", DeckExport::archidekt);
+/**
+ * A site Dekt can fill in. [asks] is what its new-deck form wants to know, [addCards] says how the cards get in,
+ * and [finish] says what's left once they are.
+ */
+enum class DeckSite(
+    val label: String, val host: String, val start: String, val asks: List<String>,
+    val addCards: String, val finish: String, val list: (Deck) -> String
+) {
+    MOXFIELD(
+        "Moxfield", "moxfield.com", "https://moxfield.com/decks/personal", listOf("name", "format", "visibility"),
+        "Choose Paste in List to add the cards.", "Check it, then create the deck.", DeckExport::moxfield
+    ),
+    ARCHIDEKT(
+        "Archidekt", "archidekt.com", "https://archidekt.com/", listOf("name", "format", "visibility"),
+        "Create the deck, then open Import on its page. Dekt pastes the cards in for you.", "Check it, then save the changes.", DeckExport::archidekt
+    ),
+    MELEE(
+        "Melee", "melee.gg", "https://melee.gg/Profile/Decklists", listOf("name", "game", "format"),
+        "Tap Create Decklist. Dekt then opens the Text Editor and pastes the cards in for you.",
+        "Tap Convert, check the cards, then tap Finish and Exit.", DeckExport::melee
+    );
+
+    /** What the form filler needs to know about this site beyond the deck itself. */
+    fun describe(to: JSONObject): JSONObject = to.put("asks", JSONArray(asks)).also {
+        if (this == MELEE) {
+            it.put("newForm", JSONArray(listOf("Create New Decklist", "Create Decklist")))
+            it.put("game", JSONArray(listOf("Magic: The Gathering", "Magic the Gathering", "Magic")))
+            it.put("opener", JSONArray(listOf("Text Editor")))
+        }
+    }
 
     fun owns(url: Uri): Boolean = url.scheme == "https" && url.host.orEmpty().let { it == host || it.endsWith(".$host") }
 
     companion object {
-        /** Forgets both sites' sign-ins on this phone. */
+        /** Forgets every site's sign-in on this phone. */
         fun signOut() {
             CookieManager.getInstance().run { removeAllCookies(null); flush() }
             WebStorage.getInstance().deleteAllData()
@@ -79,7 +104,7 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
         val details = JSONObject()
             .put("name", deck.name).put("format", JSONArray(deck.play?.siteNames.orEmpty()))
             .put("visibility", deck.visibility?.label.orEmpty()).put("list", list).put("force", force)
-        web.evaluateJavascript("$script($details)") { reply ->
+        web.evaluateJavascript("$script(${site.describe(details)})") { reply ->
             runCatching {
                 val o = JSONObject(JSONTokener(reply).nextValue() as String)
                 val done = o.getJSONArray("done")
@@ -118,7 +143,7 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
                     TextButton(onClick = { copyText(context, "${site.label} decklist", list); toast(context, "Decklist copied") }) { Text("Copy list") }
                     TextButton(onClick = { web.reload() }) { Text("Reload") }
                     TextButton(onClick = back) { Text("Back to Dekt") }
-                    if (tried && !status.busy && !status.signIn && FORM_PARTS.any { it !in status.done }) {
+                    if (tried && !status.busy && !status.signIn && site.asks.any { it !in status.done }) {
                         TextButton(onClick = { copyForm() }) { Text("Copy form details") }
                     }
                 }
@@ -133,17 +158,15 @@ private fun advice(site: DeckSite, status: FillStatus, tried: Boolean): String {
     val done = status.done
     if (done.isEmpty()) {
         return if (tried) "Dekt couldn't find the form. Open ${site.label}'s new deck form and tap Fill in, or use Copy list."
-        else "Sign in if you need to, then start a new deck on ${site.label}. Dekt fills in the form when it opens."
+        else "Sign in if you need to, then start a new ${if (site == DeckSite.MELEE) "decklist" else "deck"} on ${site.label}. Dekt fills in the form when it opens."
     }
-    val missing = FORM_PARTS.filter { it !in done }
+    val missing = site.asks.filter { it !in done }
     return buildString {
-        append("Filled in: ${(FORM_PARTS + "list").filter { it in done }.joinToString()}. ")
+        append("Filled in: ${(site.asks + "list").filter { it in done }.joinToString()}. ")
         if (missing.isNotEmpty()) append("Set the ${missing.joinToString(" and ")} yourself. ")
-        append(if ("list" in done) "Check it, then save or create the deck on the site." else site.addCards)
+        append(if ("list" in done) site.finish else site.addCards)
     }
 }
-
-private val FORM_PARTS = listOf("name", "format", "visibility")
 
 @SuppressLint("SetJavaScriptEnabled")
 private fun siteView(context: android.content.Context, site: DeckSite, onLoading: (Boolean) -> Unit) = WebView(context).apply {

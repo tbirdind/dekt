@@ -140,6 +140,12 @@ class CoreTest {
 
     @Test fun plainTextExport() = assertEquals("Deck\n56 Island\n4 Lightning Bolt\n\nSideboard\n2 Counterspell\n", DeckExport.plainText(sixty))
 
+    @Test fun meleeExport() {
+        assertEquals("Main Deck\n56 Island\n4 Lightning Bolt\n\nSideboard\n2 Counterspell\n", DeckExport.melee(sixty))
+        val duel = Deck("8", "Duel", DeckFormat.COMMANDER).add("Fire // Ice", 1, Section.MAIN).add("Krenko, Mob Boss", 1, Section.COMMANDER)
+        assertEquals("Commander\n1 Krenko, Mob Boss\n\nMain Deck\n1 Fire\n", DeckExport.melee(duel))
+    }
+
     @Test fun mtgoExports() {
         val deck = Deck("9", "Odds & Ends", DeckFormat.COMMANDER)
             .add("Fire // Ice", 1, Section.MAIN).add("Bonecrusher Giant // Stomp", 1, Section.MAIN)

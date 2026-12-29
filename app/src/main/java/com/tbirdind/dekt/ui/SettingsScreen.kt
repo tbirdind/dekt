@@ -66,7 +66,7 @@ fun SettingsScreen(model: AppModel, back: () -> Unit) {
             Text("AI backup", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
             AiSection(model)
             Text(
-                "Card names come from Scryfall. Dekt is unofficial fan content and is not approved by or affiliated with Wizards of the Coast, Scryfall, Moxfield or Archidekt.",
+                "Card names come from Scryfall. Dekt is unofficial fan content and is not approved by or affiliated with Wizards of the Coast, Scryfall, Moxfield, Archidekt or Melee.",
                 Modifier.padding(top = 24.dp), style = MaterialTheme.typography.bodySmall
             )
         }
@@ -87,9 +87,9 @@ private fun DeckSection(model: AppModel) {
         if (saved.rememberVisibility) saved.visibility?.let { "New decks are ${it.label.lowercase()}." } ?: "Saves the next one you choose." else "Dekt asks every time.",
         saved.rememberVisibility
     ) { model.rememberVisibility(it) }
-    Text("Moxfield and Archidekt", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
+    Text("Moxfield, Archidekt and Melee", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
     Text("You sign in on the sites themselves and stay signed in on this phone. Dekt never sees or saves your passwords.")
-    OutlinedButton(onClick = { DeckSite.signOut(); toast(context, "Signed out of both sites") }) { Text("Sign out of both sites") }
+    OutlinedButton(onClick = { DeckSite.signOut(); toast(context, "Signed out of all three sites") }) { Text("Sign out of all sites") }
 }
 
 @Composable

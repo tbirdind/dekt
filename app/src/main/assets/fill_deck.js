@@ -1,5 +1,6 @@
 // Fills in a deck site's own "new deck" form. It never presses Create, and does nothing on a sign-in page.
 // Called every second or so with {name, format: [names], visibility, list, force}, or {describe: true}.
+// Sites that work differently also send {asks: [parts], newForm: [headings], game: [names], opener: [buttons]}.
 // Slower steps carry on after it returns, and the next call reports how they went.
 (function (deck) {
   const SAVED = 'dektFilled';
@@ -78,6 +79,7 @@
   // The control that comes right after a heading such as "Format", however it was built.
   function controlAfter(headings, values) {
     for (const label of reading(root, headings)) {
+      if (label.closest('table')) continue; // A column heading, not a form field.
       let box = label.parentElement;
       for (let i = 0; box && i < 4; i++, box = box.parentElement) {
         const after = [...new Set([...box.querySelectorAll(PRESSABLE), ...reading(box, values)])]
@@ -88,8 +90,12 @@
     }
     return null;
   }
-  const findFormat = () => all('select').find(s => offers(s, ['modern', 'standard'])) || controlAfter(['format', 'deck format', 'game format'], FORMATS) ||
+  const formatSelect = () => all('select').find(s => offers(s, ['modern', 'standard']));
+  const findFormat = () => formatSelect() || controlAfter(['format', 'deck format', 'game format'], FORMATS) ||
     all('[role=combobox], [aria-haspopup]').find(m => shown(m) && /\bformat\b/.test(hints(m)));
+
+  const games = (deck.game || []).map(norm);
+  const findGame = () => all('select').find(s => games.some(g => offers(s, [g]))) || controlAfter(['game type', 'game'], games);
 
   // Some menus answer to a click and others to a finger press, so both are tried.
   function press(el, how) {
@@ -132,6 +138,8 @@
       await wait(300);
       if (names.includes(current())) return true;
     }
+    menu = find();
+    if (menu && menu.getAttribute('aria-expanded') === 'true') press(menu, 'press'); // Don't leave it hanging open.
     return names.includes(current());
   }
 
@@ -192,8 +200,19 @@
 
   const findList = () => all('textarea').filter(shown).find(el => !/\b(description|comment|notes?|primer|bio|message)\b/.test(hints(el)));
 
+  // A button that opens the box for the cards, such as "Text Editor".
+  const findOpener = () => reading(root, (deck.opener || []).map(norm))[0];
+
   async function addList() {
-    if (!findList()) {
+    const opener = !findList() && findOpener();
+    if (opener) {
+      state.pasted.add(opener);
+      press(opener, 'click');
+      for (let i = 0; i < 15 && !findList(); i++) await wait(200);
+      await wait(400);
+      // Cards already in the box belong to an existing deck.
+      if (findList() && findList().value.trim() && !deck.force) return;
+    } else if (!findList()) {
       const paste = radios().find(r => /^paste\b/.test(labelOf(r)));
       if (!paste) return;
       if (!isOn(paste)) paste.click();
@@ -212,19 +231,30 @@
 
   // Without being asked, only touch an empty new-deck form, so an existing deck is never changed.
   const tries = nameBox ? state.auto.get(nameBox) || 0 : 0;
-  const blankForm = nameBox && !nameBox.value && tries < 2 && !!findFormat();
-  if (blankForm || (deck.force && (nameBox || findFormat()))) {
+  const asks = deck.asks || ['name', 'format', 'visibility'];
+  const isNew = !deck.newForm || reading(root, deck.newForm.map(norm)).length > 0;
+  const blankForm = nameBox && !nameBox.value && tries < 2 && isNew && !!findFormat();
+  if (blankForm || (deck.force && (nameBox || formatSelect()))) {
     if (blankForm) { state.auto.set(nameBox, tries + 1); state.clicked = {}; }
     for (const key of Object.keys(state.done)) mark(key, false);
     run(async () => {
       if (nameBox) { type(nameBox, deck.name); mark('name', nameBox.value === deck.name); }
+      if (asks.includes('game')) {
+        await step('game', () => pick(findGame, games));
+        // The formats belong to the game, so give the new ones time to arrive.
+        for (let i = 0; i < 12 && !formatSelect(); i++) await wait(250);
+      }
       await step('format', () => pick(findFormat, deck.format.map(norm)));
-      await step('visibility', () => setVisibility(norm(deck.visibility)));
+      if (asks.includes('visibility')) await step('visibility', () => setVisibility(norm(deck.visibility)));
+      // Some forms redraw when a menu changes and lose the name.
+      const again = nameBoxIn(root);
+      if (again && !again.value) { type(again, deck.name); mark('name', again.value === deck.name); }
       await addList();
     });
   } else {
     const box = findList();
-    if (box && (deck.force || (state.done.name && !state.done.list && !box.value && !state.pasted.has(box)))) run(addList);
+    const target = box || findOpener();
+    if (target && (deck.force || (state.done.name && !state.done.list && !(box && box.value) && !state.pasted.has(target)))) run(addList);
   }
   return report(false);
 

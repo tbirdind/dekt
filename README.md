@@ -6,7 +6,7 @@ An Android app that reads Magic: The Gathering cards from photos and turns them 
 - Use live scan to add cards one at a time as you show them to the camera.
 - Leave a clear gap between a 60-card main deck and its sideboard, and Dekt sorts them for you.
 - Check the names and quantities, then add them to the main deck, sideboard or commander slot.
-- Create the deck on Moxfield or Archidekt from inside the app: sign in on the site once, and Dekt fills in the new deck form.
+- Create the deck on Moxfield, Archidekt or Melee from inside the app: sign in on the site once, and Dekt fills in the new deck form.
 - Export a list for Moxfield, Archidekt or Magic Online (`.dek` or `.txt`), or as plain text.
 - Fill out a 60-card or Commander registration form, then save it as a PDF or print it.
 
@@ -26,4 +26,4 @@ Text recognition runs on the phone (ML Kit). Names are matched against Scryfall'
 - `app/debug.keystore` is a public signing key so updates install over each other. Use a private key before publishing to an app store.
 - `core/` has no Android code, so its tests run anywhere with `./gradlew testDebugUnitTest`.
 
-Dekt is unofficial fan content and is not approved by or affiliated with Wizards of the Coast, Scryfall, Moxfield or Archidekt.
+Dekt is unofficial fan content and is not approved by or affiliated with Wizards of the Coast, Scryfall, Moxfield, Archidekt or Melee.
