@@ -15,14 +15,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tbirdind.dekt.AppModel
 import com.tbirdind.dekt.core.Deck
-import com.tbirdind.dekt.core.DeckFormat
 
 @Composable
 fun DeckListScreen(model: AppModel, openDeck: (String) -> Unit, settings: () -> Unit) {
@@ -74,7 +70,7 @@ fun DeckListScreen(model: AppModel, openDeck: (String) -> Unit, settings: () -> 
                     Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(deck.name, style = MaterialTheme.typography.titleMedium)
-                            Text("${deck.format.label}, ${deck.cards.sumOf { it.quantity }} cards", style = MaterialTheme.typography.bodyMedium)
+                            Text("${deck.play?.label ?: deck.format.label}, ${deck.cards.sumOf { it.quantity }} cards", style = MaterialTheme.typography.bodyMedium)
                         }
                         IconButton(onClick = { deleting = deck }) { Icon(Icons.Filled.Delete, contentDescription = "Delete ${deck.name}") }
                     }
@@ -83,7 +79,7 @@ fun DeckListScreen(model: AppModel, openDeck: (String) -> Unit, settings: () -> 
         }
     }
 
-    if (creating) NewDeckDialog({ creating = false }) { name, format -> creating = false; openDeck(model.newDeck(name, format)) }
+    if (creating) NewDeckDialog(model, { creating = false }) { name, play, visibility -> creating = false; openDeck(model.newDeck(name, play, visibility)) }
     deleting?.let { deck ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -93,22 +89,4 @@ fun DeckListScreen(model: AppModel, openDeck: (String) -> Unit, settings: () -> 
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
         )
     }
-}
-
-@Composable
-private fun NewDeckDialog(onDismiss: () -> Unit, onCreate: (String, DeckFormat) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var format by remember { mutableStateOf(DeckFormat.SIXTY) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("New deck") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                DeckFormat.entries.forEach { f -> FilterChip(selected = format == f, onClick = { format = f }, label = { Text(f.label) }) }
-            }
-        },
-        confirmButton = { Button(onClick = { onCreate(name, format) }) { Text("Create deck") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
 }

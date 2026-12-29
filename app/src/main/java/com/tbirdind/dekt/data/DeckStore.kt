@@ -6,8 +6,10 @@ import android.util.Log
 import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.DeckCard
 import com.tbirdind.dekt.core.DeckFormat
+import com.tbirdind.dekt.core.PlayFormat
 import com.tbirdind.dekt.core.PlayerInfo
 import com.tbirdind.dekt.core.Section
+import com.tbirdind.dekt.core.Visibility
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -43,6 +45,7 @@ class DeckStore(context: Context) {
 
     private fun write(d: Deck) = JSONObject()
         .put("id", d.id).put("name", d.name).put("format", d.format.name)
+        .putOpt("play", d.play?.name).putOpt("visibility", d.visibility?.name)
         .put("cards", JSONArray(d.cards.map {
             JSONObject().put("name", it.name).put("quantity", it.quantity).put("section", it.section.name)
         }))
@@ -54,10 +57,11 @@ class DeckStore(context: Context) {
     private fun read(o: JSONObject): Deck {
         val cards = o.getJSONArray("cards")
         val i = o.getJSONObject("info")
+        val format = DeckFormat.valueOf(o.getString("format"))
         return Deck(
             id = o.getString("id"),
             name = o.getString("name"),
-            format = DeckFormat.valueOf(o.getString("format")),
+            format = format,
             cards = (0 until cards.length()).map { n ->
                 val c = cards.getJSONObject(n)
                 DeckCard(c.getString("name"), c.getInt("quantity"), Section.valueOf(c.getString("section")))
@@ -65,7 +69,10 @@ class DeckStore(context: Context) {
             info = PlayerInfo(
                 i.optString("firstName"), i.optString("lastName"), i.optString("playerId"), i.optString("event"),
                 i.optString("location"), i.optString("date"), i.optString("designer")
-            )
+            ),
+            play = PlayFormat.entries.firstOrNull { it.name == o.optString("play") }
+                ?: PlayFormat.COMMANDER.takeIf { format == DeckFormat.COMMANDER },
+            visibility = Visibility.entries.firstOrNull { it.name == o.optString("visibility") }
         )
     }
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The API key never leaves the phone in a backup. -->
+<!-- API keys and website sign-ins never leave the phone in a backup. -->
 <data-extraction-rules>
-    <cloud-backup><exclude domain="sharedpref" path="settings.xml" /></cloud-backup>
-    <device-transfer><exclude domain="sharedpref" path="settings.xml" /></device-transfer>
+    <cloud-backup><exclude domain="sharedpref" path="settings.xml" /><exclude domain="root" path="app_webview" /></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="settings.xml" /><exclude domain="root" path="app_webview" /></device-transfer>
 </data-extraction-rules>

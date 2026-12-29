@@ -23,10 +23,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tbirdind.dekt.ui.DeckListScreen
 import com.tbirdind.dekt.ui.DeckScreen
+import com.tbirdind.dekt.ui.DeckSite
 import com.tbirdind.dekt.ui.FormScreen
 import com.tbirdind.dekt.ui.LiveScanScreen
 import com.tbirdind.dekt.ui.ScanScreen
 import com.tbirdind.dekt.ui.SettingsScreen
+import com.tbirdind.dekt.ui.SiteScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,7 +59,7 @@ private fun App(model: AppModel = viewModel()) {
     val goBack: () -> Unit = {
         when {
             scan != null -> model.closeScan()
-            screen.startsWith("form/") || screen.startsWith("live/") -> { screen = "deck/" + screen.substringAfter('/') }
+            screen.substringBefore('/') in setOf("form", "live", "site-MOXFIELD", "site-ARCHIDEKT") -> { screen = "deck/" + screen.substringAfter('/') }
             else -> { screen = "decks" }
         }
     }
@@ -67,8 +69,13 @@ private fun App(model: AppModel = viewModel()) {
         screen == "settings" -> SettingsScreen(model, goBack)
         deck != null && screen.startsWith("form/") -> FormScreen(model, deck, goBack)
         deck != null && screen.startsWith("live/") -> LiveScanScreen(model, deck, goBack)
+        deck != null && screen.startsWith("site-") ->
+            SiteScreen(deck, DeckSite.valueOf(screen.substringBefore('/').removePrefix("site-")), goBack)
         deck != null && scan != null -> ScanScreen(model, deck, scan, goBack)
-        deck != null -> DeckScreen(model, deck, goBack, openForm = { screen = "form/${deck.id}" }, openLive = { screen = "live/${deck.id}" })
+        deck != null -> DeckScreen(
+            model, deck, goBack, openForm = { screen = "form/${deck.id}" }, openLive = { screen = "live/${deck.id}" },
+            openSite = { screen = "site-${it.name}/${deck.id}" }
+        )
         else -> DeckListScreen(model, openDeck = { screen = "deck/$it" }, settings = { screen = "settings" })
     }
 }

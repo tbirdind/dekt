@@ -5,7 +5,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -26,9 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,12 +42,13 @@ import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.Section
 
 @Composable
-fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Unit, openLive: () -> Unit) {
+fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Unit, openLive: () -> Unit, openSite: (DeckSite) -> Unit) {
     val context = LocalContext.current
     var adding by remember { mutableStateOf(false) }
     var addTo by rememberSaveable { mutableStateOf(Section.MAIN) }
     val findSideboard = deck.format == DeckFormat.SIXTY
     var renaming by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf<DeckSite?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var fixing by remember { mutableStateOf<DeckCard?>(null) }
 
@@ -74,7 +71,7 @@ fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Un
     Screen(
         title = deck.name,
         back = back,
-        actions = { IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, contentDescription = "Rename deck") } },
+        actions = { IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, contentDescription = "Edit deck details") } },
         bottom = {
             Row(
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -132,8 +129,15 @@ fun DeckScreen(model: AppModel, deck: Deck, back: () -> Unit, openForm: () -> Un
     fixing?.let { card ->
         CardPicker("Change card", model.index, card.name, onDismiss = { fixing = null }) { name -> fixing = null; model.update(deck.rename(card, name)) }
     }
-    if (renaming) RenameDialog(deck.name, { renaming = false }) { renaming = false; model.update(deck.copy(name = it)) }
-    if (exporting) ExportDialog(deck) { exporting = false }
+    if (renaming) EditDeckDialog(deck, "Save", { renaming = false }) { renaming = false; model.update(it) }
+    sending?.let { site ->
+        EditDeckDialog(deck, "Continue", { sending = null }) { sending = null; model.update(it); openSite(site) }
+    }
+    if (exporting) ExportDialog(deck, onCreate = { site ->
+        exporting = false
+        // Decks made before Dekt asked these questions get asked now.
+        if (deck.play == null || deck.visibility == null) sending = site else openSite(site)
+    }) { exporting = false }
 }
 
 @Composable
@@ -156,16 +160,4 @@ private fun CardRow(deck: Deck, card: DeckCard, onQuantity: (Int) -> Unit, onMov
             }
         }
     }
-}
-
-@Composable
-private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var name by remember { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Rename deck") },
-        text = { OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onSave(name.trim()) }, enabled = name.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
 }

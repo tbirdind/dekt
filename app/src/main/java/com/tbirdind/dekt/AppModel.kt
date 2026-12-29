@@ -11,12 +11,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tbirdind.dekt.core.CardDetector
 import com.tbirdind.dekt.core.Deck
-import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.NameIndex
 import com.tbirdind.dekt.core.PileSplitter
+import com.tbirdind.dekt.core.PlayFormat
 import com.tbirdind.dekt.core.PlayerInfo
 import com.tbirdind.dekt.core.ScannedCard
 import com.tbirdind.dekt.core.Section
+import com.tbirdind.dekt.core.Visibility
 import com.tbirdind.dekt.data.CardNames
 import com.tbirdind.dekt.data.DeckStore
 import com.tbirdind.dekt.scan.AiProvider
@@ -35,6 +36,11 @@ import java.io.IOException
 import java.util.UUID
 
 data class CardList(val count: Int, val updatedAt: Long)
+
+/** The last answers given for a new deck, and which of them to reuse without asking. */
+data class DeckDefaults(
+    val play: PlayFormat?, val visibility: Visibility?, val rememberFormat: Boolean, val rememberVisibility: Boolean
+)
 
 data class Scan(
     val photos: List<Uri>,
@@ -79,6 +85,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun changeAiWarning(on: Boolean) {
         warnBeforeAi = on
         settings.edit().putBoolean("warnBeforeAi", on).apply()
+    }
+
+    var deckDefaults by mutableStateOf(
+        DeckDefaults(
+            PlayFormat.entries.firstOrNull { it.name == settings.getString("lastFormat", null) },
+            Visibility.entries.firstOrNull { it.name == settings.getString("lastVisibility", null) },
+            settings.getBoolean("rememberFormat", false), settings.getBoolean("rememberVisibility", true)
+        )
+    ); private set
+
+    fun rememberFormat(on: Boolean) = saveDefaults(deckDefaults.copy(rememberFormat = on))
+    fun rememberVisibility(on: Boolean) = saveDefaults(deckDefaults.copy(rememberVisibility = on))
+
+    private fun saveDefaults(next: DeckDefaults) {
+        deckDefaults = next
+        settings.edit().putString("lastFormat", next.play?.name).putString("lastVisibility", next.visibility?.name)
+            .putBoolean("rememberFormat", next.rememberFormat).putBoolean("rememberVisibility", next.rememberVisibility).apply()
     }
 
     init { loadCards() }
@@ -155,10 +178,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun deck(id: String) = decks.firstOrNull { it.id == id }
 
-    fun newDeck(name: String, format: DeckFormat): String {
+    fun newDeck(name: String, play: PlayFormat, visibility: Visibility): String {
+        saveDefaults(deckDefaults.copy(play = play, visibility = visibility))
         val last = decks.lastOrNull()?.info ?: PlayerInfo()
         val info = PlayerInfo(firstName = last.firstName, lastName = last.lastName, playerId = last.playerId, location = last.location)
-        val deck = Deck(UUID.randomUUID().toString(), name.trim().ifEmpty { "New deck" }, format, info = info)
+        val deck = Deck(UUID.randomUUID().toString(), name.trim().ifEmpty { "New deck" }, play.shape, info = info, play = play, visibility = visibility)
         saveAll(decks + deck)
         return deck.id
     }

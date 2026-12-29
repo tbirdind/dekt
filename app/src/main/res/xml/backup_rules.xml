@@ -1,3 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The API key never leaves the phone in a backup. -->
-<full-backup-content><exclude domain="sharedpref" path="settings.xml" /></full-backup-content>
+<!-- API keys and website sign-ins never leave the phone in a backup. -->
+<full-backup-content><exclude domain="sharedpref" path="settings.xml" /><exclude domain="root" path="app_webview" /></full-backup-content>

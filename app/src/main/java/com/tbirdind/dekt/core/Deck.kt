@@ -4,6 +4,28 @@ enum class Section(val label: String) { COMMANDER("Commander"), MAIN("Main deck"
 
 enum class DeckFormat(val label: String) { SIXTY("60-card + sideboard"), COMMANDER("Commander") }
 
+/** The format a deck is played in. [siteNames] are the ways deck sites may write it. */
+enum class PlayFormat(val label: String, val shape: DeckFormat, vararg otherNames: String) {
+    STANDARD("Standard", DeckFormat.SIXTY),
+    PIONEER("Pioneer", DeckFormat.SIXTY),
+    MODERN("Modern", DeckFormat.SIXTY),
+    LEGACY("Legacy", DeckFormat.SIXTY),
+    VINTAGE("Vintage", DeckFormat.SIXTY),
+    PAUPER("Pauper", DeckFormat.SIXTY),
+    PREMODERN("Premodern", DeckFormat.SIXTY, "Pre-modern"),
+    HISTORIC("Historic", DeckFormat.SIXTY),
+    TIMELESS("Timeless", DeckFormat.SIXTY),
+    PENNY("Penny Dreadful", DeckFormat.SIXTY, "Penny"),
+    COMMANDER("Commander", DeckFormat.COMMANDER, "Commander / EDH", "EDH", "EDH / Commander"),
+    DUEL("Duel Commander", DeckFormat.COMMANDER, "Duel"),
+    PAUPER_COMMANDER("Pauper Commander", DeckFormat.COMMANDER, "Pauper EDH", "PDH"),
+    OTHER("Other 60-card", DeckFormat.SIXTY, "Custom", "Other", "None");
+
+    val siteNames: List<String> = listOf(label) + otherNames
+}
+
+enum class Visibility(val label: String) { PUBLIC("Public"), UNLISTED("Unlisted"), PRIVATE("Private") }
+
 data class DeckCard(val name: String, val quantity: Int, val section: Section)
 
 data class PlayerInfo(
@@ -21,7 +43,10 @@ data class Deck(
     val name: String,
     val format: DeckFormat,
     val cards: List<DeckCard> = emptyList(),
-    val info: PlayerInfo = PlayerInfo()
+    val info: PlayerInfo = PlayerInfo(),
+    /** Unknown until asked for decks made before version 1.0.7. */
+    val play: PlayFormat? = null,
+    val visibility: Visibility? = null
 ) {
     fun inSection(s: Section) = cards.filter { it.section == s }.sortedBy { it.name.lowercase() }
     fun count(s: Section) = cards.filter { it.section == s }.sumOf { it.quantity }

@@ -170,6 +170,12 @@ class CoreTest {
         assertTrue(DeckExport.mtgoSearches(emptyList()).isEmpty())
     }
 
+    @Test fun formatNamesAreUnambiguous() {
+        val names = PlayFormat.entries.flatMap { f -> f.siteNames.map { it.lowercase() } }
+        assertEquals(names.size, names.toSet().size)
+        assertEquals(DeckFormat.COMMANDER, PlayFormat.DUEL.shape)
+    }
+
     @Test fun deckRules() {
         assertTrue(sixty.problems().isEmpty())
         assertEquals(1, sixty.add("Lightning Bolt", 1, Section.SIDEBOARD).problems().size)

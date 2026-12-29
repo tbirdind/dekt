@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ExportDialog(deck: Deck, onDismiss: () -> Unit) {
+fun ExportDialog(deck: Deck, onCreate: (DeckSite) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf("") }
@@ -95,17 +95,13 @@ fun ExportDialog(deck: Deck, onDismiss: () -> Unit) {
         title = { Text("Export decklist") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    Triple("Moxfield", "https://moxfield.com", DeckExport.moxfield(deck)),
-                    Triple("Archidekt", "https://archidekt.com", DeckExport.archidekt(deck))
-                ).forEach { (site, url, list) ->
-                    Heading(site, "Copy the list, then paste it into the site's import box.")
+                DeckSite.entries.forEach { site ->
+                    val list = site.list(deck)
+                    Heading(site.label, "Opens the site in Dekt and fills in the new deck form for you.")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
-                            copyText(context, "$site decklist", list)
-                            openOutside(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }) { Text("Copy and open") }
-                        OutlinedButton(onClick = { pending = list; saveText.launch(DeckExport.fileName(deck, "${site.lowercase()}.txt")) }) { Text("Save") }
+                        Button(onClick = { onCreate(site) }) { Text("Create on ${site.label}") }
+                        OutlinedButton(onClick = { copyText(context, "${site.label} decklist", list); toast(context, "Decklist copied") }) { Text("Copy") }
+                        TextButton(onClick = { pending = list; saveText.launch(DeckExport.fileName(deck, "${site.host.substringBefore('.')}.txt")) }) { Text("Save") }
                         TextButton(onClick = { shareText(context, list) }) { Text("Share") }
                     }
                 }
