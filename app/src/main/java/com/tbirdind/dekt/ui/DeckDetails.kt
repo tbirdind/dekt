@@ -13,7 +13,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +41,7 @@ fun NewDeckDialog(model: AppModel, onDismiss: () -> Unit, onCreate: (String, Pla
     var askVisibility by remember { mutableStateOf(!saved.rememberVisibility || saved.visibility == null) }
 
     DetailsDialog("New deck", "Create deck", play != null, onDismiss, { play?.let { onCreate(name, it, visibility) } }) {
-        OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SpokenField("Deck name", name) { name = it }
         if (askFormat) {
             FormatChips(play) { play = it }
             SwitchRow("Remember format", "Use this format for new decks without asking.", model.deckDefaults.rememberFormat) { model.rememberFormat(it) }
@@ -66,7 +65,7 @@ fun EditDeckDialog(deck: Deck, confirm: String, onDismiss: () -> Unit, onSave: (
     DetailsDialog("Deck details", confirm, name.isNotBlank() && play != null && visibility != null, onDismiss, {
         play?.let { p -> onSave(deck.copy(name = name.trim(), play = p, format = p.shape, visibility = visibility)) }
     }) {
-        OutlinedTextField(name, { name = it }, label = { Text("Deck name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SpokenField("Deck name", name) { name = it }
         FormatChips(play) { play = it }
         VisibilityChips(visibility) { visibility = it }
     }

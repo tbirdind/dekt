@@ -26,7 +26,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.tbirdind.dekt.core.DeckFormat
+import com.tbirdind.dekt.core.Dictation
 import com.tbirdind.dekt.core.NameIndex
 import com.tbirdind.dekt.core.Section
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +116,8 @@ fun CardPicker(title: String, index: NameIndex?, start: String = "", extra: @Com
         text = {
             Column {
                 extra()
-                OutlinedTextField(typed, { typed = it }, label = { Text("Card name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                // Card names are matched in English, whatever language the phone is in.
+                SpokenField("Card name", typed, tidy = { Dictation.card(it, index) }, language = "en-US") { typed = it }
                 if (index == null) Text("The card list hasn't downloaded yet.", Modifier.padding(top = 12.dp))
                 LazyColumn(Modifier.heightIn(max = 280.dp)) {
                     items(matches) { name ->

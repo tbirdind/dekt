@@ -190,6 +190,17 @@ class CoreTest {
         assertEquals("", me.reusable().location)
     }
 
+    @Test fun dictation() {
+        assertEquals("Sam McDonald", Dictation.title(listOf("sam McDonald.", "Sam Mac")))
+        assertEquals("", Dictation.title(listOf(" ", "")))
+        assertEquals("1240589", Dictation.id(listOf("one two 4 0 five 89")))
+        assertEquals("Path to Exile", Dictation.card(listOf("path 2 exile"), index))
+        assertEquals("Hallowed Fountain", Dictation.card(listOf("hollow mountain", "hallowed fountain"), index))
+        assertEquals("Krenko, Mob Boss", Dictation.card(listOf("crank omar boss", "krenko mob boss"), index))
+        assertEquals("something else", Dictation.card(listOf("something else"), index))
+        assertEquals("sol ring", Dictation.card(listOf("sol ring"), null))
+    }
+
     @Test fun deckRules() {
         assertTrue(sixty.problems().isEmpty())
         assertEquals(1, sixty.add("Lightning Bolt", 1, Section.SIDEBOARD).problems().size)

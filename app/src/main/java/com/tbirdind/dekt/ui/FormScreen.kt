@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
@@ -24,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,12 +37,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.tbirdind.dekt.AppModel
 import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.DeckExport
 import com.tbirdind.dekt.core.DeckFormat
+import com.tbirdind.dekt.core.Dictation
 import com.tbirdind.dekt.core.PlayerInfo
 import com.tbirdind.dekt.form.FormPdf
 import kotlinx.coroutines.Dispatchers
@@ -119,15 +117,15 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
                 FilterChip(selected = !official, onClick = { model.useOfficialSheet(false) }, label = { Text("Dekt layout") })
             }
             Text("Dekt remembers your name, player ID and deck designer for your other decks.", style = MaterialTheme.typography.bodySmall)
-            Field("First name", info.firstName) { change(info.copy(firstName = it)) }
-            Field("Last name", info.lastName) { change(info.copy(lastName = it)) }
-            if (!official) Field("Player ID (if your event asks for one)", info.playerId) { change(info.copy(playerId = it)) }
-            Field("Event", info.event) { change(info.copy(event = it)) }
-            Field("Location", info.location) { change(info.copy(location = it)) }
-            Field("Date", info.date, trailing = {
+            SpokenField("First name", info.firstName) { change(info.copy(firstName = it)) }
+            SpokenField("Last name", info.lastName) { change(info.copy(lastName = it)) }
+            if (!official) SpokenField("Player ID (if your event asks for one)", info.playerId, tidy = Dictation::id) { change(info.copy(playerId = it)) }
+            SpokenField("Event", info.event) { change(info.copy(event = it)) }
+            SpokenField("Location", info.location) { change(info.copy(location = it)) }
+            SpokenField("Date", info.date, extra = {
                 TextButton(onClick = { change(info.copy(date = LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))) }) { Text("Today") }
             }) { change(info.copy(date = it)) }
-            Field("Deck designer", info.designer) { change(info.copy(designer = it)) }
+            SpokenField("Deck designer", info.designer) { change(info.copy(designer = it)) }
             pages.forEachIndexed { i, page ->
                 Image(
                     page, contentDescription = "Form preview, page ${i + 1}", contentScale = ContentScale.FillWidth,
@@ -136,12 +134,4 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
             }
         }
     }
-}
-
-@Composable
-private fun Field(label: String, value: String, trailing: (@Composable () -> Unit)? = null, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value, onChange, label = { Text(label) }, singleLine = true, trailingIcon = trailing,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth()
-    )
 }
