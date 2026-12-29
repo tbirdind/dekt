@@ -1,5 +1,10 @@
 # What's changed
 
+## [1.0.15](https://github.com/tbirdind/dekt/releases/tag/v1.0.15)
+
+- Reworked form filling again for Archidekt: Dekt also finds boxes by where they are on screen, and checks that each one took.
+- Copy form details now includes what Dekt tried and where it got stuck.
+
 ## [1.0.14](https://github.com/tbirdind/dekt/releases/tag/v1.0.14)
 
 - New app icon: a fireball bursting out of a card.

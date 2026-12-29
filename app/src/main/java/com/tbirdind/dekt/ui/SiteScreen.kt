@@ -54,7 +54,7 @@ enum class DeckSite(
     ),
     ARCHIDEKT(
         "Archidekt", "archidekt.com", "https://archidekt.com/", listOf("name", "format", "visibility"),
-        "Create the deck, then open Import on its page. Dekt pastes the cards in for you.", "Check it, then save the changes.", DeckExport::archidekt
+        "Create the deck, then tap Import cards on its page. Dekt pastes the cards in for you.", "Check it, then save the changes.", DeckExport::archidekt
     ),
     MELEE(
         "Melee", "melee.gg", "https://melee.gg/Profile/Decklists", listOf("name", "game", "format"),
@@ -82,7 +82,7 @@ enum class DeckSite(
     }
 }
 
-private data class FillStatus(val signIn: Boolean = false, val busy: Boolean = false, val done: Set<String> = emptySet())
+private data class FillStatus(val signIn: Boolean = false, val busy: Boolean = false, val done: Set<String> = emptySet(), val broken: Boolean = false)
 
 /**
  * The real website, with a helper bar that fills in its new-deck form. You sign in on the site itself:
@@ -105,11 +105,11 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
             .put("name", deck.name).put("format", JSONArray(deck.play?.siteNames.orEmpty()))
             .put("visibility", deck.visibility?.label.orEmpty()).put("list", list).put("force", force)
         web.evaluateJavascript("$script(${site.describe(details)})") { reply ->
-            runCatching {
+            status = runCatching {
                 val o = JSONObject(JSONTokener(reply).nextValue() as String)
                 val done = o.getJSONArray("done")
-                status = FillStatus(o.getBoolean("signIn"), o.getBoolean("busy"), (0 until done.length()).mapTo(HashSet()) { done.getString(it) })
-            }
+                FillStatus(o.getBoolean("signIn"), o.getBoolean("busy"), (0 until done.length()).mapTo(HashSet()) { done.getString(it) }, o.has("error"))
+            }.getOrDefault(FillStatus(broken = true))
         }
     }
 
@@ -117,9 +117,10 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
     fun copyForm() {
         if (web.url?.let { site.owns(Uri.parse(it)) } != true) return
         web.evaluateJavascript("$script(${JSONObject().put("describe", true)})") { reply ->
-            val details = runCatching { JSONTokener(reply).nextValue() as String }.getOrNull()
-            if (details != null) copyText(context, "Form details", details)
-            toast(context, if (details != null) "Form details copied" else "Couldn't read this page.")
+            // Even a page Dekt can't read at all gives something to go on.
+            val details = runCatching { JSONTokener(reply).nextValue() as String }.getOrDefault("The page gave no answer: $reply")
+            copyText(context, "Form details", "Dekt ${appVersion(context)}, ${site.label}\n$details")
+            toast(context, "Form details copied. Paste them to Claude.")
         }
     }
 
@@ -143,7 +144,7 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
                     TextButton(onClick = { copyText(context, "${site.label} decklist", list); toast(context, "Decklist copied") }) { Text("Copy list") }
                     TextButton(onClick = { web.reload() }) { Text("Reload") }
                     TextButton(onClick = back) { Text("Back to Dekt") }
-                    if (tried && !status.busy && !status.signIn && site.asks.any { it !in status.done }) {
+                    if (status.broken || (tried && !status.busy && site.asks.any { it !in status.done })) {
                         TextButton(onClick = { copyForm() }) { Text("Copy form details") }
                     }
                 }
@@ -154,10 +155,11 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
 
 private fun advice(site: DeckSite, status: FillStatus, tried: Boolean): String {
     if (status.signIn) return "Sign in to ${site.label}. Dekt doesn't see your password."
+    if (status.broken) return "Dekt couldn't read this page. Tap Copy form details so it can be fixed, or use Copy list."
     if (status.busy) return "Filling in the form…"
     val done = status.done
     if (done.isEmpty()) {
-        return if (tried) "Dekt couldn't find the form. Open ${site.label}'s new deck form and tap Fill in, or use Copy list."
+        return if (tried) "Dekt couldn't fill in this page. If ${site.label}'s new deck form is open, tap Copy form details so it can be fixed."
         else "Sign in if you need to, then start a new ${if (site == DeckSite.MELEE) "decklist" else "deck"} on ${site.label}. Dekt fills in the form when it opens."
     }
     val missing = site.asks.filter { it !in done }
@@ -167,6 +169,9 @@ private fun advice(site: DeckSite, status: FillStatus, tried: Boolean): String {
         append(if ("list" in done) site.finish else site.addCards)
     }
 }
+
+private fun appVersion(context: android.content.Context) =
+    runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
 
 @SuppressLint("SetJavaScriptEnabled")
 private fun siteView(context: android.content.Context, site: DeckSite, onLoading: (Boolean) -> Unit) = WebView(context).apply {
