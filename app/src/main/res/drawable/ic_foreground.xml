@@ -1,18 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Two face-down cards. The card back is Dekt's own design. -->
+<!-- A fireball bursting out of a card. Dekt's own artwork. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:rotation="-14">
+    <group android:rotation="-14" android:pivotX="54" android:pivotY="54">
         <path android:fillColor="#8FC7B8" android:pathData="M37,31h26a3,3 0 0 1 3,3v38a3,3 0 0 1 -3,3h-26a3,3 0 0 1 -3,-3v-38a3,3 0 0 1 3,-3z" />
     </group>
-    <!-- Card edge, then the dark panel inside it -->
     <path android:fillColor="#FFFFFF" android:pathData="M44,32h26a3,3 0 0 1 3,3v38a3,3 0 0 1 -3,3h-26a3,3 0 0 1 -3,-3v-38a3,3 0 0 1 3,-3z" />
     <path android:fillColor="#1F4D45" android:pathData="M45.5,35h23a1.5,1.5 0 0 1 1.5,1.5v35a1.5,1.5 0 0 1 -1.5,1.5h-23a1.5,1.5 0 0 1 -1.5,-1.5v-35a1.5,1.5 0 0 1 1.5,-1.5z" />
-    <!-- Corner pieces -->
-    <path android:fillColor="#8FC7B8" android:pathData="M46,37h7l-7,8zM68,37v8l-7,-8zM46,71v-8l7,8zM68,71h-7l7,-8z" />
-    <!-- Diamond with a four-pointed star cut into it -->
-    <path android:fillColor="#8FC7B8" android:pathData="M57,39.5l10,14.5l-10,14.5l-10,-14.5z" />
-    <path android:fillColor="#1F4D45" android:pathData="M57,44l1.9,7.2l5.1,2.8l-5.1,2.8l-1.9,7.2l-1.9,-7.2l-5.1,-2.8l5.1,-2.8z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M57,51l2,3l-2,3l-2,-3z" />
+    <group android:translateX="50.5" android:translateY="60.5" android:rotation="-45" android:scaleX="0.4" android:scaleY="0.4">
+        <group android:translateX="0" android:translateY="0" android:scaleX="1" android:scaleY="1">
+            <path android:fillColor="#1F4D45" android:strokeColor="#1F4D45" android:strokeWidth="9" android:strokeLineJoin="round" android:pathData="M-2,-27C14,-30 34,-26 60,-38C51,-28 47,-21 49,-16C62,-17 78,-13 98,-17C82,-8 71,-1 67,5C75,6 82,9 90,18C72,15 57,17 48,21C50,26 54,31 60,38C42,28 22,29 2,27C-16,27 -28,14 -28,0C-28,-14 -17,-26 -2,-27z" />
+        </group>
+        <path android:fillColor="#1F4D45" android:pathData="M49,-36L60,-42L104,-19L95,22L60,42L48,24z" />
+        <group android:translateX="0" android:translateY="0" android:scaleX="1" android:scaleY="1">
+            <path android:fillColor="#F26B2A" android:pathData="M-2,-27C14,-30 34,-26 60,-38C51,-28 47,-21 49,-16C62,-17 78,-13 98,-17C82,-8 71,-1 67,5C75,6 82,9 90,18C72,15 57,17 48,21C50,26 54,31 60,38C42,28 22,29 2,27C-16,27 -28,14 -28,0C-28,-14 -17,-26 -2,-27z" />
+        </group>
+        <group android:translateX="-3" android:translateY="0" android:scaleX="0.68" android:scaleY="0.68">
+            <path android:fillColor="#FFC044" android:pathData="M-2,-27C14,-30 34,-26 60,-38C51,-28 47,-21 49,-16C62,-17 78,-13 98,-17C82,-8 71,-1 67,5C75,6 82,9 90,18C72,15 57,17 48,21C50,26 54,31 60,38C42,28 22,29 2,27C-16,27 -28,14 -28,0C-28,-14 -17,-26 -2,-27z" />
+        </group>
+        <group android:translateX="-6" android:translateY="0" android:scaleX="0.38" android:scaleY="0.38">
+            <path android:fillColor="#FFF3CF" android:pathData="M-2,-27C14,-30 34,-26 60,-38C51,-28 47,-21 49,-16C62,-17 78,-13 98,-17C82,-8 71,-1 67,5C75,6 82,9 90,18C72,15 57,17 48,21C50,26 54,31 60,38C42,28 22,29 2,27C-16,27 -28,14 -28,0C-28,-14 -17,-26 -2,-27z" />
+        </group>
+    </group>
 </vector>
