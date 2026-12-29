@@ -1,37 +1,65 @@
 // Fills in a deck site's own "new deck" form. It never presses Create, and does nothing on a sign-in page.
-// Called with {name, format: [names], visibility, list, force}. Returns what has been filled so far.
+// Called every second or so with {name, format: [names], visibility, list, force}, or {describe: true}.
+// Slower steps carry on after it returns, and the next call reports how they went.
 (function (deck) {
-  const state = window.__dekt = window.__dekt || { done: {}, tried: new WeakSet() };
+  const SAVED = 'dektFilled';
+  const load = () => { try { return JSON.parse(sessionStorage.getItem(SAVED)) || {}; } catch (e) { return {}; } };
+  const state = window.__dekt = window.__dekt || { done: load(), auto: new WeakMap(), pasted: new WeakSet(), clicked: {}, busy: false };
+  const mark = (key, on) => {
+    if (on) state.done[key] = true; else delete state.done[key];
+    try { sessionStorage.setItem(SAVED, JSON.stringify(state.done)); } catch (e) { }
+  };
+  const report = signIn => JSON.stringify({ signIn: signIn, busy: state.busy, done: Object.keys(state.done) });
+  const wait = ms => new Promise(r => setTimeout(r, ms));
   const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const shown = el => {
     const r = el.getBoundingClientRect(), s = getComputedStyle(el);
     return r.width > 1 && r.height > 1 && s.visibility !== 'hidden' && s.display !== 'none';
   };
-  const report = signIn => JSON.stringify({ signIn: signIn, done: Object.keys(state.done).filter(k => state.done[k]) });
+  const FIELDS = 'input, select, textarea, [role=combobox], [role=listbox], [role=switch], [aria-haspopup=listbox]';
+  const PRESSABLE = 'select, button, input:not([type=hidden]), [role=combobox], [role=button], [role=listbox], [aria-haspopup], [tabindex]';
+  const FORMATS = ['standard', 'modern', 'commander', 'commander edh', 'edh', 'pioneer', 'legacy', 'vintage', 'pauper', 'custom'];
+  const follows = (a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
   if ([...document.querySelectorAll('input[type=password]')].some(shown)) return report(true);
 
-  const dialogs = [...document.querySelectorAll('[role=dialog], dialog[open], .modal')].filter(shown);
-  const root = dialogs.length ? dialogs[dialogs.length - 1] : document;
+  // A page can hold several pop-ups (menus, ads, cookie notices), so use the one that has the form in it.
+  const dialogs = [...document.querySelectorAll('[role=dialog], dialog[open], .modal')].filter(shown).reverse();
+  const root = dialogs.find(d => nameBoxIn(d)) || (nameBoxIn(document) ? document : dialogs[0] || document);
   const all = css => [...root.querySelectorAll(css)].filter(el => !el.disabled);
-  const CONTROLS = 'input, select, textarea, [role=combobox], [role=listbox], [role=switch], [aria-haspopup=listbox]';
 
+  function nameBoxIn(where) {
+    return [...where.querySelectorAll('input')].filter(el => el.type === 'text' && !el.disabled && shown(el)).find(el => {
+      const h = hints(el);
+      return /\b(deck name|name|deck title|title)\b/.test(h) &&
+        (/\bdeck name\b/.test(h) || !/\b(user|username|first|last|folder|search|tag|card|commander|email)\b/.test(h));
+    });
+  }
   // Everything on the page that says what a control is for.
   function hints(el) {
     const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => id && document.getElementById(id)).filter(Boolean);
     const parts = [el.getAttribute('aria-label'), el.getAttribute('placeholder'), el.getAttribute('name'), el.id]
-      .concat([...(el.labels || [])].concat(by).map(l => ownText(l)));
+      .concat([...(el.labels || [])].concat(by).map(l => textOf(l)));
     let box = el.parentElement;
     for (let i = 0; box && i < 3; i++, box = box.parentElement) {
-      if ([...box.querySelectorAll(CONTROLS)].some(c => c !== el && !el.contains(c) && !c.contains(el))) break;
-      const text = ownText(box);
+      if ([...box.querySelectorAll(FIELDS)].some(c => c !== el && !el.contains(c) && !c.contains(el))) break;
+      const text = textOf(box);
       if (text && text.length < 80) { parts.push(text); break; }
     }
     return norm(parts.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2'));
   }
-  function ownText(el) {
+  function textOf(el) {
     const copy = el.cloneNode(true);
     copy.querySelectorAll('select, option, textarea, [role=option], script, style').forEach(x => x.remove());
     return copy.textContent.trim();
+  }
+  // Visible elements that directly hold exactly this text.
+  function reading(where, names) {
+    return [...where.querySelectorAll('*')].filter(el => {
+      if (/^(SCRIPT|STYLE|OPTION|SELECT|TEXTAREA)$/.test(el.tagName)) return false;
+      const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('');
+      return own && own.length < 60 && names.includes(norm(own)) && shown(el);
+    });
   }
   function type(el, value) {
     const proto = { TEXTAREA: HTMLTextAreaElement, SELECT: HTMLSelectElement }[el.tagName] || HTMLInputElement;
@@ -47,70 +75,179 @@
   }
   const offers = (select, names) => names.every(n => [...select.options].some(o => norm(o.textContent) === n));
 
-  const texts = all('input:not([type]), input[type=text]').filter(shown);
-  const nameBox = texts.find(el => /\b(deck name|name|deck title|title)\b/.test(hints(el)) &&
-    !/\b(user|username|first|last|folder|search|tag|card|commander|email)\b/.test(hints(el)));
-  const selects = all('select');
-  const menus = all('[role=combobox], [role=listbox], [aria-haspopup=listbox]').filter(shown);
-  const formats = selects.find(s => offers(s, ['modern', 'standard']));
-  const formatMenu = formats ? null : menus.find(m => /\bformat\b/.test(hints(m)));
-  const listBox = all('textarea').filter(shown).find(el => !/\b(description|comment|notes?|primer|bio|message)\b/.test(hints(el)));
+  // The control that comes right after a heading such as "Format", however it was built.
+  function controlAfter(headings, values) {
+    for (const label of reading(root, headings)) {
+      let box = label.parentElement;
+      for (let i = 0; box && i < 4; i++, box = box.parentElement) {
+        const after = [...new Set([...box.querySelectorAll(PRESSABLE), ...reading(box, values)])]
+          .filter(c => c !== label && follows(label, c) && shown(c)).sort((a, b) => follows(a, b) ? -1 : 1);
+        if (after.length) return after[0];
+        if (box === root) break;
+      }
+    }
+    return null;
+  }
+  const findFormat = () => all('select').find(s => offers(s, ['modern', 'standard'])) || controlAfter(['format', 'deck format', 'game format'], FORMATS) ||
+    all('[role=combobox], [aria-haspopup]').find(m => shown(m) && /\bformat\b/.test(hints(m)));
+
+  // Some menus answer to a click and others to a finger press, so both are tried.
+  function press(el, how) {
+    if (how === 'click') { el.click(); return; }
+    const r = el.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    for (const [kind, Kind] of [['pointerdown', PointerEvent], ['mousedown', MouseEvent], ['pointerup', PointerEvent], ['mouseup', MouseEvent]]) {
+      el.dispatchEvent(new Kind(kind, Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: /down/.test(kind) ? 1 : 0 }, at)));
+    }
+    if (el.isConnected) el.click();
+  }
+  async function pick(find, names) {
+    let menu = find();
+    if (!menu) return false;
+    if (menu.tagName === 'SELECT') return choose(menu, names);
+    const current = () => {
+      let el = find();
+      for (let i = 0; el && i < 3; i++, el = el.parentElement) {
+        const text = norm(el.tagName === 'INPUT' ? el.value : textOf(el));
+        if (text) return text;
+      }
+      return '';
+    };
+    if (names.includes(current())) return true;
+    const before = new Set(reading(document, names));
+    const options = () => {
+      const open = [...document.querySelectorAll('[role=option], [role=menuitem], [role=menuitemradio]')].filter(shown)
+        .concat(reading(document, names).filter(el => !before.has(el)));
+      return names.map(n => open.find(o => norm(textOf(o)) === n)).find(Boolean);
+    };
+    for (const how of ['click', 'press']) {
+      menu = find();
+      if (menu && !options()) { press(menu, how); await wait(400); }
+      if (options()) break;
+    }
+    for (const how of ['click', 'press']) {
+      const option = options();
+      if (!option) break;
+      press(option, how);
+      await wait(300);
+      if (names.includes(current())) return true;
+    }
+    return names.includes(current());
+  }
+
+  const labelOf = r => norm((r.labels && r.labels[0] && textOf(r.labels[0])) || textOf(r) || r.getAttribute('aria-label') || hints(r));
+  const isOn = b => /^(checkbox|radio)$/.test(b.type) ? b.checked : b.getAttribute('aria-checked') === 'true' || b.getAttribute('data-state') === 'checked';
+  const radios = () => all('input[type=radio], [role=radio]');
+
+  async function setVisibility(wanted) {
+    const select = all('select').find(s => offers(s, ['public', 'private']));
+    if (select) return choose(select, [wanted]);
+
+    const radio = v => radios().find(r => labelOf(r) === v || norm(r.value) === v);
+    if (radio('public') && radio('private')) {
+      if (!radio(wanted)) return false;
+      radio(wanted).click();
+      await wait(100);
+      return isOn(radio(wanted));
+    }
+
+    // Separate "Private" and "Unlisted" tick boxes, where neither one means public.
+    const CHECKS = 'input[type=checkbox], [role=checkbox], [role=switch]';
+    const card = v => {
+      for (const heading of reading(root, [v])) {
+        let box = heading;
+        for (let i = 0; box && box !== root && i < 6; i++, box = box.parentElement) {
+          const checks = box.matches(CHECKS) ? [box] : [...box.querySelectorAll(CHECKS)];
+          if (checks.length > 1) break;
+          if (checks.length) return { check: checks[0] };
+          if (i && box.querySelector('svg, img, i, input') && getComputedStyle(box).cursor === 'pointer') return { plain: box };
+        }
+      }
+      return null;
+    };
+    if (card('private') || card('unlisted')) {
+      if (wanted !== 'public' && !card(wanted)) return false;
+      let ok = true;
+      for (const v of ['private', 'unlisted'].sort(x => x === wanted ? 1 : -1)) {
+        const on = v === wanted, c = card(v);
+        if (!c) continue;
+        if (c.check) {
+          if (isOn(c.check) !== on) { c.check.click(); await wait(150); }
+          const now = card(v);
+          ok = ok && !!now && !!now.check && isOn(now.check) === on;
+        } else if (!!state.clicked[v] !== on) {
+          // Nothing says whether this box is ticked, so look for the picture changing.
+          const look = c.plain.outerHTML;
+          c.plain.click();
+          await wait(200);
+          const changed = !!card(v) && !!card(v).plain && card(v).plain.outerHTML !== look;
+          if (changed) state.clicked[v] = on;
+          ok = ok && changed;
+        }
+      }
+      return ok;
+    }
+    return pick(() => controlAfter(['visibility', 'privacy', 'deck visibility'], ['public', 'private', 'unlisted']), [wanted]);
+  }
+
+  const findList = () => all('textarea').filter(shown).find(el => !/\b(description|comment|notes?|primer|bio|message)\b/.test(hints(el)));
+
+  async function addList() {
+    if (!findList()) {
+      const paste = radios().find(r => /^paste\b/.test(labelOf(r)));
+      if (!paste) return;
+      if (!isOn(paste)) paste.click();
+      for (let i = 0; i < 10 && !findList(); i++) await wait(200);
+    }
+    const box = findList();
+    if (!box) return;
+    state.pasted.add(box);
+    type(box, deck.list);
+    mark('list', box.value.length > 0);
+  }
+
+  const nameBox = nameBoxIn(root);
+  if (deck.describe) return describe();
+  if (state.busy) return report(false);
 
   // Without being asked, only touch an empty new-deck form, so an existing deck is never changed.
-  const blankForm = nameBox && !nameBox.value && (formats || formatMenu);
-  if (blankForm) state.done = {};
-  const go = deck.force || blankForm;
-  const formatNames = deck.format.map(norm), visibility = norm(deck.visibility);
-
-  // Opens a custom drop-down and picks from it. The result shows up in the next report.
-  function pickFromMenu(menu, names, key) {
-    if (state.tried.has(menu) && !deck.force) return;
-    state.tried.add(menu);
-    menu.click();
-    setTimeout(() => {
-      const options = [...document.querySelectorAll('[role=option]')].filter(shown);
-      const option = names.map(n => options.find(o => norm(o.textContent) === n)).find(Boolean);
-      if (option) { option.click(); state.done[key] = true; } else if (menu.getAttribute('aria-expanded') === 'true') menu.click();
-    }, 350);
-  }
-
-  if (go) {
-    if (nameBox) { type(nameBox, deck.name); state.done.name = true; }
-    if (formats) state.done.format = choose(formats, formatNames);
-    else if (formatMenu) pickFromMenu(formatMenu, formatNames, 'format');
-    setVisibility();
-  }
-  if (listBox && (deck.force || (state.done.name && !listBox.value && !state.tried.has(listBox)))) {
-    state.tried.add(listBox);
-    type(listBox, deck.list);
-    state.done.list = true;
+  const tries = nameBox ? state.auto.get(nameBox) || 0 : 0;
+  const blankForm = nameBox && !nameBox.value && tries < 2 && !!findFormat();
+  if (blankForm || (deck.force && (nameBox || findFormat()))) {
+    if (blankForm) { state.auto.set(nameBox, tries + 1); state.clicked = {}; }
+    for (const key of Object.keys(state.done)) mark(key, false);
+    run(async () => {
+      if (nameBox) { type(nameBox, deck.name); mark('name', nameBox.value === deck.name); }
+      await step('format', () => pick(findFormat, deck.format.map(norm)));
+      await step('visibility', () => setVisibility(norm(deck.visibility)));
+      await addList();
+    });
+  } else {
+    const box = findList();
+    if (box && (deck.force || (state.done.name && !state.done.list && !box.value && !state.pasted.has(box)))) run(addList);
   }
   return report(false);
 
-  function setVisibility() {
-    const select = selects.find(s => offers(s, ['public', 'private']));
-    if (select) { state.done.visibility = choose(select, [visibility]); return; }
+  function run(work) {
+    state.busy = true;
+    work().catch(e => console.warn('Dekt', e)).then(() => { state.busy = false; });
+  }
+  async function step(key, work) {
+    try { mark(key, await work()); } catch (e) { mark(key, false); console.warn('Dekt', key, e); }
+  }
 
-    const radios = all('input[type=radio], [role=radio]');
-    const radio = v => radios.find(r => norm(ownText((r.labels && r.labels[0]) || r) || r.value) === v);
-    if (radio('public') && radio('private')) {
-      const r = radio(visibility);
-      if (r) { r.click(); state.done.visibility = true; }
-      return;
-    }
-
-    const boxes = all('input[type=checkbox], [role=switch]');
-    const box = v => boxes.find(b => new RegExp('\\b' + v + '\\b').test(hints(b)));
-    const isOn = b => b.type === 'checkbox' ? b.checked : b.getAttribute('aria-checked') === 'true';
-    const only = { private: box('private'), unlisted: box('unlisted') };
-    if (only.private || only.unlisted) {
-      if (visibility !== 'public' && !only[visibility]) return;
-      for (const v of ['private', 'unlisted']) if (only[v] && isOn(only[v]) !== (v === visibility)) only[v].click();
-      state.done.visibility = true;
-      return;
-    }
-
-    const menu = menus.find(m => /\b(visibility|privacy)\b/.test(hints(m)));
-    if (menu) setTimeout(() => pickFromMenu(menu, [visibility], 'visibility'), 800);
+  // How the form is built, without anything typed into it, to help fix a form Dekt can't fill.
+  function describe() {
+    const format = reading(root, ['format', 'deck format'])[0];
+    let box = nameBox || format || root;
+    while (box.parentElement && ((format && !box.contains(format)) || box === nameBox || box === format)) box = box.parentElement;
+    for (let i = 0; i < 2 && box.parentElement && box.parentElement !== document.body; i++) box = box.parentElement;
+    const copy = (box === document ? document.body : box).cloneNode(true);
+    copy.querySelectorAll('script, style, iframe, img, path, noscript').forEach(x => x.remove());
+    [copy, ...copy.querySelectorAll('*')].forEach(el => [...el.attributes].forEach(a => {
+      if (/^(value|href|src|srcset|style|d)$/.test(a.name)) el.removeAttribute(a.name);
+    }));
+    copy.querySelectorAll('textarea').forEach(t => { t.textContent = ''; });
+    return JSON.stringify({ page: location.host + location.pathname, form: copy.outerHTML.replace(/\s+/g, ' ').slice(0, 20000) });
   }
 })

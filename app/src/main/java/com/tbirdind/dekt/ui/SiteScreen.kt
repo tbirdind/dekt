@@ -40,9 +40,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
-enum class DeckSite(val label: String, val host: String, val start: String, val list: (Deck) -> String) {
-    MOXFIELD("Moxfield", "moxfield.com", "https://moxfield.com/decks/personal", DeckExport::moxfield),
-    ARCHIDEKT("Archidekt", "archidekt.com", "https://archidekt.com/", DeckExport::archidekt);
+enum class DeckSite(val label: String, val host: String, val start: String, val addCards: String, val list: (Deck) -> String) {
+    MOXFIELD("Moxfield", "moxfield.com", "https://moxfield.com/decks/personal",
+        "Choose Paste in List to add the cards.", DeckExport::moxfield),
+    ARCHIDEKT("Archidekt", "archidekt.com", "https://archidekt.com/",
+        "Create the deck, then open Import on its page. Dekt pastes the cards in for you.", DeckExport::archidekt);
 
     fun owns(url: Uri): Boolean = url.scheme == "https" && url.host.orEmpty().let { it == host || it.endsWith(".$host") }
 
@@ -55,7 +57,7 @@ enum class DeckSite(val label: String, val host: String, val start: String, val 
     }
 }
 
-private data class FillStatus(val signIn: Boolean = false, val done: Set<String> = emptySet())
+private data class FillStatus(val signIn: Boolean = false, val busy: Boolean = false, val done: Set<String> = emptySet())
 
 /**
  * The real website, with a helper bar that fills in its new-deck form. You sign in on the site itself:
@@ -81,8 +83,18 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
             runCatching {
                 val o = JSONObject(JSONTokener(reply).nextValue() as String)
                 val done = o.getJSONArray("done")
-                status = FillStatus(o.getBoolean("signIn"), (0 until done.length()).mapTo(HashSet()) { done.getString(it) })
+                status = FillStatus(o.getBoolean("signIn"), o.getBoolean("busy"), (0 until done.length()).mapTo(HashSet()) { done.getString(it) })
             }
+        }
+    }
+
+    /** Copies how the site built its form, so a form Dekt can't fill can be fixed. Nothing typed in is included. */
+    fun copyForm() {
+        if (web.url?.let { site.owns(Uri.parse(it)) } != true) return
+        web.evaluateJavascript("$script(${JSONObject().put("describe", true)})") { reply ->
+            val details = runCatching { JSONTokener(reply).nextValue() as String }.getOrNull()
+            if (details != null) copyText(context, "Form details", details)
+            toast(context, if (details != null) "Form details copied" else "Couldn't read this page.")
         }
     }
 
@@ -101,10 +113,14 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
             )
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(advice(site, status, tried), style = MaterialTheme.typography.bodyMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { tried = true; fill(force = true) }, enabled = !status.signIn) { Text("Fill in") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Button(onClick = { tried = true; fill(force = true) }, enabled = !status.signIn && !status.busy) { Text("Fill in") }
                     TextButton(onClick = { copyText(context, "${site.label} decklist", list); toast(context, "Decklist copied") }) { Text("Copy list") }
                     TextButton(onClick = { web.reload() }) { Text("Reload") }
+                    TextButton(onClick = back) { Text("Back to Dekt") }
+                    if (tried && !status.busy && !status.signIn && FORM_PARTS.any { it !in status.done }) {
+                        TextButton(onClick = { copyForm() }) { Text("Copy form details") }
+                    }
                 }
             }
         }
@@ -113,18 +129,21 @@ fun SiteScreen(deck: Deck, site: DeckSite, back: () -> Unit) {
 
 private fun advice(site: DeckSite, status: FillStatus, tried: Boolean): String {
     if (status.signIn) return "Sign in to ${site.label}. Dekt doesn't see your password."
+    if (status.busy) return "Filling in the form…"
     val done = status.done
     if (done.isEmpty()) {
         return if (tried) "Dekt couldn't find the form. Open ${site.label}'s new deck form and tap Fill in, or use Copy list."
         else "Sign in if you need to, then start a new deck on ${site.label}. Dekt fills in the form when it opens."
     }
-    val missing = listOf("name", "format", "visibility").filter { it !in done }
+    val missing = FORM_PARTS.filter { it !in done }
     return buildString {
-        append("Filled in: ${listOf("name", "format", "visibility", "list").filter { it in done }.joinToString()}. ")
+        append("Filled in: ${(FORM_PARTS + "list").filter { it in done }.joinToString()}. ")
         if (missing.isNotEmpty()) append("Set the ${missing.joinToString(" and ")} yourself. ")
-        append(if ("list" in done) "Check it, then save or create the deck on the site." else "Open the site's paste or import box to add the cards.")
+        append(if ("list" in done) "Check it, then save or create the deck on the site." else site.addCards)
     }
 }
+
+private val FORM_PARTS = listOf("name", "format", "visibility")
 
 @SuppressLint("SetJavaScriptEnabled")
 private fun siteView(context: android.content.Context, site: DeckSite, onLoading: (Boolean) -> Unit) = WebView(context).apply {
