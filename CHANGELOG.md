@@ -1,5 +1,10 @@
 # What's changed
 
+## [1.0.16](https://github.com/tbirdind/dekt/releases/tag/v1.0.16)
+
+- Dekt now only installs on internal storage.
+- If your copy is on external storage, move it to internal storage before updating. Don't uninstall it, because that deletes your decks.
+
 ## [1.0.15](https://github.com/tbirdind/dekt/releases/tag/v1.0.15)
 
 - Reworked form filling again for Archidekt: Dekt also finds boxes by where they are on screen, and checks that each one took.

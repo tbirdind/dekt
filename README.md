@@ -41,6 +41,8 @@ You need Android 9 or newer.
 
 New versions install over the old one and keep your decks.
 
+**If the update to 1.0.16 won't install:** Dekt now only installs on internal storage, and Android won't update it while the old copy is on an SD card. Don't uninstall it, because that deletes your decks. Open your phone's Settings, then Apps, Dekt, Storage, tap **Change** and pick internal storage. Then install the update.
+
 ## Tips for better scans
 
 - Use good, even light and keep every card name showing.
