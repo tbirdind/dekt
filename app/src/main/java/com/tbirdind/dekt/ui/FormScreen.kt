@@ -43,6 +43,8 @@ import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.DeckExport
 import com.tbirdind.dekt.core.DeckFormat
 import com.tbirdind.dekt.core.Dictation
+import com.tbirdind.dekt.core.FormBox
+import com.tbirdind.dekt.core.SpokenForms
 import com.tbirdind.dekt.core.PlayerInfo
 import com.tbirdind.dekt.form.FormPdf
 import kotlinx.coroutines.Dispatchers
@@ -62,11 +64,35 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
     val official = model.officialSheet && deck.format == DeckFormat.SIXTY
     val fileName = DeckExport.fileName(deck, "registration")
 
-    fun change(next: PlayerInfo) { 
+    fun change(next: PlayerInfo, deckName: String = deck.name) {
         // Only a change to your own details is worth remembering, not opening a deck made for someone else.
         if (next.reusable() != info.reusable()) model.savePlayer(next)
         info = next
-        model.update(deck.copy(info = next))
+        model.update(deck.copy(name = deckName, info = next))
+    }
+
+    fun day(ahead: Long) = LocalDate.now().plusDays(ahead).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+
+    fun hear(guesses: List<String>): Next {
+        val heard = SpokenForms.registration.read(guesses)
+        var next = info
+        var deckName = deck.name
+        heard.values.forEach { (box, said) ->
+            val text = Dictation.title(listOf(said))
+            when (box) {
+                FormBox.FIRST -> next = next.copy(firstName = text)
+                FormBox.LAST -> next = next.copy(lastName = text)
+                FormBox.PLAYER_ID -> next = next.copy(playerId = Dictation.id(listOf(said)))
+                FormBox.EVENT -> next = next.copy(event = text)
+                FormBox.LOCATION -> next = next.copy(location = text)
+                FormBox.DATE -> next = next.copy(date = when (said.lowercase()) { "today" -> day(0); "tomorrow" -> day(1); else -> text })
+                FormBox.DESIGNER -> next = next.copy(designer = text)
+                FormBox.DECK -> deckName = text
+            }
+        }
+        if (heard.values.isNotEmpty()) change(next, deckName)
+        else if (!heard.done) toast(context, "Heard \"${heard.unnamed}\". Say the box's name first, like \"last name Rivera\".")
+        return if (heard.done || heard.values.isEmpty()) Next.STOP else Next.LISTEN
     }
 
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
@@ -117,15 +143,14 @@ fun FormScreen(model: AppModel, deck: Deck, back: () -> Unit) {
                 FilterChip(selected = !official, onClick = { model.useOfficialSheet(false) }, label = { Text("Dekt layout") })
             }
             Text("Dekt remembers your name, player ID and deck designer for your other decks.", style = MaterialTheme.typography.bodySmall)
-            SpokenField("First name", info.firstName) { change(info.copy(firstName = it)) }
-            SpokenField("Last name", info.lastName) { change(info.copy(lastName = it)) }
-            if (!official) SpokenField("Player ID (if your event asks for one)", info.playerId, tidy = Dictation::id) { change(info.copy(playerId = it)) }
-            SpokenField("Event", info.event) { change(info.copy(event = it)) }
-            SpokenField("Location", info.location) { change(info.copy(location = it)) }
-            SpokenField("Date", info.date, extra = {
-                TextButton(onClick = { change(info.copy(date = LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))) }) { Text("Today") }
-            }) { change(info.copy(date = it)) }
-            SpokenField("Deck designer", info.designer) { change(info.copy(designer = it)) }
+            SpeakForm("First name Sam, last name Rivera, event Friday Night Magic") { hear(it) }
+            TextBox("First name", info.firstName) { change(info.copy(firstName = it)) }
+            TextBox("Last name", info.lastName) { change(info.copy(lastName = it)) }
+            if (!official) TextBox("Player ID (if your event asks for one)", info.playerId) { change(info.copy(playerId = it)) }
+            TextBox("Event", info.event) { change(info.copy(event = it)) }
+            TextBox("Location", info.location) { change(info.copy(location = it)) }
+            TextBox("Date", info.date, trailing = { TextButton(onClick = { change(info.copy(date = day(0))) }) { Text("Today") } }) { change(info.copy(date = it)) }
+            TextBox("Deck designer", info.designer) { change(info.copy(designer = it)) }
             pages.forEachIndexed { i, page ->
                 Image(
                     page, contentDescription = "Form preview, page ${i + 1}", contentScale = ContentScale.FillWidth,

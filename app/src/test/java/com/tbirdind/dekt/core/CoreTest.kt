@@ -201,6 +201,46 @@ class CoreTest {
         assertEquals("sol ring", Dictation.card(listOf("sol ring"), null))
     }
 
+    private fun spoken(vararg guesses: String) = SpokenForms.registration.read(guesses.toList())
+
+    @Test fun oneMicFillsTheWholeForm() {
+        val all = spoken("my first name is sam and my last name is rivera player ID one two three event friday night magic location corner games date december 28th deck designer sam rivera done")
+        assertEquals(
+            mapOf(
+                FormBox.FIRST to "sam", FormBox.LAST to "rivera", FormBox.PLAYER_ID to "one two three", FormBox.EVENT to "friday night magic",
+                FormBox.LOCATION to "corner games", FormBox.DATE to "december 28th", FormBox.DESIGNER to "sam rivera"
+            ), all.values
+        )
+        assertTrue(all.done)
+        assertEquals(mapOf(FormBox.FIRST to "Sam", FormBox.LAST to "Rivera"), spoken("First name: Sam, Last name: Rivera.").values)
+    }
+
+    @Test fun boxNamesInsideAnswers() {
+        assertEquals(mapOf(FormBox.EVENT to "RCQ main event", FormBox.LOCATION to "Vegas"), spoken("event RCQ main event location Vegas").values)
+        assertEquals(mapOf(FormBox.EVENT to "Store Championship"), spoken("event name Store Championship").values)
+        assertEquals(mapOf(FormBox.LAST to "Rivera"), spoken("first name last name Rivera").values)
+        assertEquals(mapOf(FormBox.FIRST to "Sam", FormBox.LOCATION to "Vegas"), spoken("first name Sam event location Vegas").values)
+        assertEquals("Samuel", spoken("first name Sam first name Samuel").values[FormBox.FIRST])
+        assertEquals(mapOf(FormBox.LOCATION to "The Game Den"), spoken("location The Game Den").values)
+    }
+
+    @Test fun speechWithoutABox() {
+        assertEquals(Heard<FormBox>(emptyMap(), "Rivera", false), spoken("Rivera"))
+        assertEquals(Heard<FormBox>(emptyMap(), "", true), spoken("I'm done"))
+        assertEquals(Heard<FormBox>(emptyMap(), "", false), spoken())
+        assertEquals(mapOf(FormBox.LAST to "Rivera"), spoken("lost name Rivera", "last name Rivera").values)
+    }
+
+    @Test fun spokenDeckDetails() {
+        val heard = SpokenForms.deck.read(listOf("name izzet tempo format duel commander visibility on listed"))
+        assertEquals("izzet tempo", heard.values[DeckBox.NAME])
+        assertEquals(PlayFormat.DUEL, SpokenForms.format(heard.values.getValue(DeckBox.FORMAT)))
+        assertEquals(Visibility.UNLISTED, SpokenForms.visibility(heard.values.getValue(DeckBox.VISIBILITY)))
+        assertEquals(PlayFormat.PREMODERN, SpokenForms.format("pre modern"))
+        assertEquals(PlayFormat.MODERN, SpokenForms.format("modern"))
+        assertNull(SpokenForms.format("banana"))
+    }
+
     @Test fun deckRules() {
         assertTrue(sixty.problems().isEmpty())
         assertEquals(1, sixty.add("Lightning Bolt", 1, Section.SIDEBOARD).problems().size)

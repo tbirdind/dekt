@@ -23,11 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.tbirdind.dekt.AppModel
 import com.tbirdind.dekt.core.Deck
+import com.tbirdind.dekt.core.DeckBox
+import com.tbirdind.dekt.core.Dictation
 import com.tbirdind.dekt.core.PlayFormat
+import com.tbirdind.dekt.core.SpokenForms
 import com.tbirdind.dekt.core.Visibility
 
 /** Asks the questions a deck site asks. Remembered answers are skipped; the name is always asked. */
@@ -41,7 +45,8 @@ fun NewDeckDialog(model: AppModel, onDismiss: () -> Unit, onCreate: (String, Pla
     var askVisibility by remember { mutableStateOf(!saved.rememberVisibility || saved.visibility == null) }
 
     DetailsDialog("New deck", "Create deck", play != null, onDismiss, { play?.let { onCreate(name, it, visibility) } }) {
-        SpokenField("Deck name", name) { name = it }
+        SpeakDeck({ name = it }, { play = it; askFormat = true }, { visibility = it; askVisibility = true })
+        TextBox("Deck name", name) { name = it }
         if (askFormat) {
             FormatChips(play) { play = it }
             SwitchRow("Remember format", "Use this format for new decks without asking.", model.deckDefaults.rememberFormat) { model.rememberFormat(it) }
@@ -65,9 +70,28 @@ fun EditDeckDialog(deck: Deck, confirm: String, onDismiss: () -> Unit, onSave: (
     DetailsDialog("Deck details", confirm, name.isNotBlank() && play != null && visibility != null, onDismiss, {
         play?.let { p -> onSave(deck.copy(name = name.trim(), play = p, format = p.shape, visibility = visibility)) }
     }) {
-        SpokenField("Deck name", name) { name = it }
+        SpeakDeck({ name = it }, { play = it }, { visibility = it })
+        TextBox("Deck name", name) { name = it }
         FormatChips(play) { play = it }
         VisibilityChips(visibility) { visibility = it }
+    }
+}
+
+/** With no box named, the words are taken as the deck's name. */
+@Composable
+private fun SpeakDeck(onName: (String) -> Unit, onFormat: (PlayFormat) -> Unit, onVisibility: (Visibility) -> Unit) {
+    val context = LocalContext.current
+    SpeakForm("Name Izzet Tempo, format Modern, visibility private") { guesses ->
+        val heard = SpokenForms.deck.read(guesses)
+        heard.values.forEach { (box, said) ->
+            when (box) {
+                DeckBox.NAME -> onName(Dictation.title(listOf(said)))
+                DeckBox.FORMAT -> SpokenForms.format(said)?.let(onFormat) ?: toast(context, "Dekt doesn't know the format \"$said\". Choose one below.")
+                DeckBox.VISIBILITY -> SpokenForms.visibility(said)?.let(onVisibility) ?: toast(context, "Say public, unlisted or private.")
+            }
+        }
+        if (heard.values.isEmpty() && heard.unnamed.isNotEmpty()) onName(Dictation.title(listOf(heard.unnamed)))
+        if (heard.done || heard.values.isEmpty()) Next.STOP else Next.LISTEN
     }
 }
 
