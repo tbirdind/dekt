@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Two face-down cards. The card back is Dekt's own design. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:pivotX="54" android:pivotY="54" android:rotation="-12">
-        <path android:fillColor="#8FC7B8" android:pathData="M37,33h28a3,3 0 0 1 3,3v36a3,3 0 0 1 -3,3h-28a3,3 0 0 1 -3,-3v-36a3,3 0 0 1 3,-3z" />
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-14">
+        <path android:fillColor="#8FC7B8" android:pathData="M37,31h26a3,3 0 0 1 3,3v38a3,3 0 0 1 -3,3h-26a3,3 0 0 1 -3,-3v-38a3,3 0 0 1 3,-3z" />
     </group>
-    <path android:fillColor="#FFFFFF" android:pathData="M43,34h28a3,3 0 0 1 3,3v36a3,3 0 0 1 -3,3h-28a3,3 0 0 1 -3,-3v-36a3,3 0 0 1 3,-3z" />
-    <path android:fillColor="#1F4D45" android:pathData="M44,39h26v4h-26zM44,58h26v3h-26zM44,64h26v2h-26zM44,69h17v2h-17z" />
+    <!-- Card edge, then the dark panel inside it -->
+    <path android:fillColor="#FFFFFF" android:pathData="M44,32h26a3,3 0 0 1 3,3v38a3,3 0 0 1 -3,3h-26a3,3 0 0 1 -3,-3v-38a3,3 0 0 1 3,-3z" />
+    <path android:fillColor="#1F4D45" android:pathData="M45.5,35h23a1.5,1.5 0 0 1 1.5,1.5v35a1.5,1.5 0 0 1 -1.5,1.5h-23a1.5,1.5 0 0 1 -1.5,-1.5v-35a1.5,1.5 0 0 1 1.5,-1.5z" />
+    <!-- Corner pieces -->
+    <path android:fillColor="#8FC7B8" android:pathData="M46,37h7l-7,8zM68,37v8l-7,-8zM46,71v-8l7,8zM68,71h-7l7,-8z" />
+    <!-- Diamond with a four-pointed star cut into it -->
+    <path android:fillColor="#8FC7B8" android:pathData="M57,39.5l10,14.5l-10,14.5l-10,-14.5z" />
+    <path android:fillColor="#1F4D45" android:pathData="M57,44l1.9,7.2l5.1,2.8l-5.1,2.8l-1.9,7.2l-1.9,-7.2l-5.1,-2.8l5.1,-2.8z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M57,51l2,3l-2,3l-2,-3z" />
 </vector>
