@@ -50,7 +50,8 @@ fun SettingsScreen(model: AppModel, back: () -> Unit) {
             Modifier.fillMaxSize().padding(inner).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Card list", style = MaterialTheme.typography.titleMedium)
+            UpdateSection(model)
+            Text("Card list", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
             Text(
                 model.cardList?.let {
                     val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.updatedAt))

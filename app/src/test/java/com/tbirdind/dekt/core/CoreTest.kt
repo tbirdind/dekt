@@ -241,6 +241,14 @@ class CoreTest {
         assertNull(SpokenForms.format("banana"))
     }
 
+    @Test fun newerVersions() {
+        assertTrue(AppVersion.isNewer("v1.0.17", "1.0.16"))
+        assertTrue(AppVersion.isNewer("v1.0.10", "1.0.9"))
+        assertTrue(AppVersion.isNewer("v1.1", "1.0.99"))
+        for (old in listOf("v1.0.16", "v1.0.9", "v1.0", "beta", "")) assertTrue(!AppVersion.isNewer(old, "1.0.16"))
+        assertTrue(!AppVersion.isNewer("v1.0.17", ""))
+    }
+
     @Test fun deckRules() {
         assertTrue(sixty.problems().isEmpty())
         assertEquals(1, sixty.add("Lightning Bolt", 1, Section.SIDEBOARD).problems().size)

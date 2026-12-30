@@ -34,12 +34,12 @@ You check the names and quantities before anything from a photo is added. Dekt a
 
 You need Android 9 or newer.
 
-1. On your phone, sign in to GitHub and open the [latest release](https://github.com/tbirdind/dekt/releases/latest).
+1. On your phone, open the [latest release](https://github.com/tbirdind/dekt/releases/latest).
 2. Tap **Dekt.apk** and open it once it downloads.
 3. If Android asks, allow installs from your browser.
 4. Open Dekt while you're online so it can download the card list.
 
-New versions install over the old one and keep your decks.
+To update later, open Dekt's Settings and tap **Check for updates**. New versions install over the old one and keep your decks.
 
 **If the update to 1.0.16 won't install:** Dekt now only installs on internal storage, and Android won't update it while the old copy is on an SD card. Don't uninstall it, because that deletes your decks. Open your phone's Settings, then Apps, Dekt, Storage, tap **Change** and pick internal storage. Then install the update.
 
@@ -57,6 +57,7 @@ New versions install over the old one and keep your decks.
 - **Site passwords** are typed on the site's own page. Dekt never sees or saves them. You can sign out of every site in Settings.
 - **API keys and site sign-ins** stay on your phone and are left out of Android backups.
 - **Speech** is handled by your phone's voice typing service, not by Dekt.
+- **GitHub** is only contacted when you check for or download an app update.
 - **Scryfall** provides the card list. Making a Magic Online file can also send it the deck's card names.
 
 ## Limits

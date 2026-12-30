@@ -1,5 +1,9 @@
 # What's changed
 
+## [1.0.17](https://github.com/tbirdind/dekt/releases/tag/v1.0.17)
+
+- Update Dekt from inside the app: open Settings and tap Check for updates.
+
 ## [1.0.16](https://github.com/tbirdind/dekt/releases/tag/v1.0.16)
 
 - Dekt now only installs on internal storage.

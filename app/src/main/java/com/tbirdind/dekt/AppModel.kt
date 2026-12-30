@@ -20,6 +20,8 @@ import com.tbirdind.dekt.core.Section
 import com.tbirdind.dekt.core.Visibility
 import com.tbirdind.dekt.data.CardNames
 import com.tbirdind.dekt.data.DeckStore
+import com.tbirdind.dekt.data.Release
+import com.tbirdind.dekt.data.Updater
 import com.tbirdind.dekt.scan.AiProvider
 import com.tbirdind.dekt.scan.AiScanner
 import com.tbirdind.dekt.scan.AiSettings
@@ -34,6 +36,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
+
+/** Where things stand with updating the app itself. */
+sealed interface AppUpdate {
+    data object Idle : AppUpdate
+    data object Checking : AppUpdate
+    data object Latest : AppUpdate
+    data class Available(val release: Release) : AppUpdate
+    data class Downloading(val release: Release, val progress: Float) : AppUpdate
+    /** [offered] is set once Android's installer has been opened, so it doesn't keep popping up. */
+    data class Ready(val release: Release, val offered: Boolean = false) : AppUpdate
+    data class Failed(val message: String) : AppUpdate
+}
 
 data class CardList(val count: Int, val updatedAt: Long)
 
@@ -122,6 +136,42 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         player = next
         settings.edit().putString("player_firstName", next.firstName).putString("player_lastName", next.lastName)
             .putString("player_playerId", next.playerId).putString("player_designer", next.designer).apply()
+    }
+
+    private val updater = Updater(app)
+    private var updateJob: Job? = null
+    val appVersion: String get() = updater.version
+    var appUpdate by mutableStateOf<AppUpdate>(AppUpdate.Idle); private set
+
+    fun checkForUpdate() = update {
+        appUpdate = AppUpdate.Checking
+        appUpdate = updater.check()?.let { AppUpdate.Available(it) } ?: AppUpdate.Latest
+    }
+
+    fun downloadUpdate(release: Release) = update {
+        appUpdate = AppUpdate.Downloading(release, 0f)
+        updater.download(release) { progress ->
+            viewModelScope.launch { if (appUpdate is AppUpdate.Downloading) appUpdate = AppUpdate.Downloading(release, progress) }
+        }
+        appUpdate = AppUpdate.Ready(release)
+    }
+
+    fun cancelUpdate() { updateJob?.cancel(); appUpdate = AppUpdate.Idle }
+
+    fun installerOpened() { (appUpdate as? AppUpdate.Ready)?.let { appUpdate = it.copy(offered = true) } }
+
+    private fun update(work: suspend () -> Unit) {
+        updateJob?.cancel()
+        updateJob = viewModelScope.launch {
+            try {
+                work()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("AppModel", "App update", e)
+                appUpdate = AppUpdate.Failed((e as? IOException)?.message ?: "Couldn't update. Try again, or use Open releases page.")
+            }
+        }
     }
 
     init { loadCards() }
