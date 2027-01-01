@@ -1,5 +1,9 @@
 # What's changed
 
+## [1.0.18](https://github.com/tbirdind/dekt/releases/tag/v1.0.18)
+
+- Dekt checks for a new version about once a week when you open it, and asks before updating. You can turn this off in Settings.
+
 ## [1.0.17](https://github.com/tbirdind/dekt/releases/tag/v1.0.17)
 
 - Update Dekt from inside the app: open Settings and tap Check for updates.

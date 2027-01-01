@@ -12,6 +12,11 @@ object AppVersion {
         return false
     }
 
+    private const val WEEK_MS = 7 * 24 * 60 * 60 * 1000L
+
+    /** Whether it's been a week since the last check. A last check in the future means the clock was changed, so check again. */
+    fun checkIsDue(lastCheck: Long, now: Long): Boolean = lastCheck > now || now - lastCheck >= WEEK_MS
+
     private fun parts(version: String): List<Int>? =
         version.trim().removePrefix("v").split(".").map { it.toIntOrNull() ?: return null }
 }

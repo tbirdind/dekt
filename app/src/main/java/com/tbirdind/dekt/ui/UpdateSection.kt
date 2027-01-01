@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +64,28 @@ fun UpdateSection(model: AppModel) {
             }
             TextButton(onClick = { openOutside(context, Intent(Intent.ACTION_VIEW, Uri.parse(Updater.RELEASES_PAGE))) }) { Text("Open releases page") }
         }
+        SwitchRow("Check every week", "Looks for a new version when you open Dekt, and asks before updating.", model.weeklyUpdateCheck) {
+            model.changeWeeklyUpdateCheck(it)
+        }
     }
+}
+
+/** Asks about a new version the weekly check found. */
+@Composable
+fun UpdateOffer(model: AppModel, onUpdate: () -> Unit) {
+    val release = model.updateOffer ?: return
+    AlertDialog(
+        onDismissRequest = { model.dismissUpdateOffer() },
+        title = { Text("Dekt ${release.version} is out") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (release.notes.isNotEmpty()) Text(release.notes)
+                Text("It's a ${release.size / 1_000_000} MB download. Your decks stay put.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Button(onClick = { model.downloadUpdate(release); onUpdate() }) { Text("Update") } },
+        dismissButton = { TextButton(onClick = { model.dismissUpdateOffer() }) { Text("Not now") } }
+    )
 }
 
 private fun openInstaller(context: Context) {

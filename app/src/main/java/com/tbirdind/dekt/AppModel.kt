@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tbirdind.dekt.core.AppVersion
 import com.tbirdind.dekt.core.CardDetector
 import com.tbirdind.dekt.core.Deck
 import com.tbirdind.dekt.core.NameIndex
@@ -145,10 +146,43 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     fun checkForUpdate() = update {
         appUpdate = AppUpdate.Checking
-        appUpdate = updater.check()?.let { AppUpdate.Available(it) } ?: AppUpdate.Latest
+        val release = findUpdate()
+        appUpdate = if (release != null) AppUpdate.Available(release) else AppUpdate.Latest
+    }
+
+    private suspend fun findUpdate(): Release? =
+        updater.check().also { settings.edit().putLong("lastUpdateCheck", System.currentTimeMillis()).apply() }
+
+    var weeklyUpdateCheck by mutableStateOf(settings.getBoolean("weeklyUpdateCheck", true)); private set
+
+    fun changeWeeklyUpdateCheck(on: Boolean) {
+        weeklyUpdateCheck = on
+        settings.edit().putBoolean("weeklyUpdateCheck", on).apply()
+        if (on) checkWeekly() else updateOffer = null
+    }
+
+    /** A new version the weekly check found, until the person answers. */
+    var updateOffer by mutableStateOf<Release?>(null); private set
+
+    fun dismissUpdateOffer() { updateOffer = null }
+
+    /** Called whenever Dekt comes to the front. Says nothing unless there's something new, and tries again next time if it fails. */
+    fun checkWeekly() {
+        if (!weeklyUpdateCheck || updateJob?.isActive == true || appUpdate is AppUpdate.Ready) return
+        if (!AppVersion.checkIsDue(settings.getLong("lastUpdateCheck", 0), System.currentTimeMillis())) return
+        updateJob = viewModelScope.launch {
+            try {
+                findUpdate()?.let { appUpdate = AppUpdate.Available(it); updateOffer = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i("AppModel", "Weekly update check", e)
+            }
+        }
     }
 
     fun downloadUpdate(release: Release) = update {
+        updateOffer = null
         appUpdate = AppUpdate.Downloading(release, 0f)
         updater.download(release) { progress ->
             viewModelScope.launch { if (appUpdate is AppUpdate.Downloading) appUpdate = AppUpdate.Downloading(release, progress) }

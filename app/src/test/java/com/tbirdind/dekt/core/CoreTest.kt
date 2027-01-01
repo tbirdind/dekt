@@ -241,6 +241,16 @@ class CoreTest {
         assertNull(SpokenForms.format("banana"))
     }
 
+    @Test fun weeklyCheck() {
+        val day = 24 * 60 * 60 * 1000L
+        val now = 1_800_000_000_000L
+        assertTrue(AppVersion.checkIsDue(0, now))
+        assertTrue(AppVersion.checkIsDue(now - 7 * day, now))
+        assertTrue(!AppVersion.checkIsDue(now - 6 * day, now))
+        assertTrue(!AppVersion.checkIsDue(now, now))
+        assertTrue(AppVersion.checkIsDue(now + day, now))
+    }
+
     @Test fun newerVersions() {
         assertTrue(AppVersion.isNewer("v1.0.17", "1.0.16"))
         assertTrue(AppVersion.isNewer("v1.0.10", "1.0.9"))
